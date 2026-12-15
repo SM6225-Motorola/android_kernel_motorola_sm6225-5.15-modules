@@ -12,7 +12,6 @@
 
 #include "kgsl_device.h"
 #include "kgsl_mmu.h"
-#include "kgsl_reclaim.h"
 #include "kgsl_sharedmem.h"
 #include "kgsl_trace.h"
 
@@ -235,10 +234,13 @@ static void kgsl_sharedmem_vbo_put_gpuaddr(struct kgsl_memdesc *memdesc)
 	struct interval_tree_node *node, *next;
 	struct kgsl_memdesc_bind_range *range;
 	int ret = 0;
+	bool unmap_fail;
 
 	/* Unmap the entire pagetable region */
 	ret = kgsl_mmu_unmap_range(memdesc->pagetable, memdesc,
 		0, memdesc->size);
+
+	unmap_fail = ret;
 
 	/*
 	 * FIXME: do we have a use after free potential here?  We might need to
@@ -260,9 +262,11 @@ static void kgsl_sharedmem_vbo_put_gpuaddr(struct kgsl_memdesc *memdesc)
 			bind_range_destroy(range);
 		else
 			kfree(range);
+
+		unmap_fail = unmap_fail || ret;
 	}
 
-	if (ret)
+	if (unmap_fail)
 		return;
 
 	/* Put back the GPU address */
@@ -375,12 +379,6 @@ kgsl_sharedmem_create_bind_op(struct kgsl_process_private *private,
 	op->nr_ops = ranges_nents;
 	op->target = target;
 
-	/* Make sure process is pinned in memory before proceeding */
-	atomic_inc(&private->cmd_count);
-	ret = kgsl_reclaim_to_pinned_state(private);
-	if (ret)
-		goto err;
-
 	for (i = 0; i < ranges_nents; i++) {
 		struct kgsl_gpumem_bind_range range;
 		struct kgsl_mem_entry *entry;
@@ -481,14 +479,12 @@ kgsl_sharedmem_create_bind_op(struct kgsl_process_private *private,
 		ranges += ranges_size;
 	}
 
-	atomic_dec(&private->cmd_count);
 	init_completion(&op->comp);
 	kref_init(&op->ref);
 
 	return op;
 
 err:
-	atomic_dec(&private->cmd_count);
 	kgsl_sharedmem_free_bind_op(op);
 	return ERR_PTR(ret);
 }

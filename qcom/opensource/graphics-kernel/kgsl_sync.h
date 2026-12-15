@@ -90,9 +90,9 @@ void kgsl_sync_timeline_detach(struct kgsl_sync_timeline *ktimeline);
 
 void kgsl_sync_timeline_put(struct kgsl_sync_timeline *ktimeline);
 
-struct kgsl_sync_fence_cb *kgsl_sync_fence_async_wait(int fd,
-					bool (*func)(void *priv), void *priv,
-					struct event_fence_info *info_ptr);
+struct kgsl_sync_fence_cb *kgsl_sync_fence_async_wait(int fd, bool (*func)(void *priv), void *priv);
+
+void kgsl_get_fence_info(struct kgsl_drawobj_sync_event *event);
 
 void kgsl_sync_fence_async_cancel(struct kgsl_sync_fence_cb *kcb);
 
@@ -109,6 +109,8 @@ void kgsl_syncsource_put(struct kgsl_syncsource *syncsource);
 
 void kgsl_syncsource_process_release_syncsources(
 		struct kgsl_process_private *private);
+
+bool is_kgsl_fence(struct dma_fence *f);
 
 #else
 static inline int kgsl_add_fence_event(struct kgsl_device *device,
@@ -133,9 +135,12 @@ static inline void kgsl_sync_timeline_put(struct kgsl_sync_timeline *ktimeline)
 }
 
 
+static inline void kgsl_get_fence_info(struct kgsl_drawobj_sync_event *event)
+{
+}
+
 static inline struct kgsl_sync_fence_cb *kgsl_sync_fence_async_wait(int fd,
-					bool (*func)(void *priv), void *priv,
-					struct event_fence_info *info_ptr)
+	bool (*func)(void *priv), void *priv);
 {
 	return NULL;
 }
@@ -180,6 +185,11 @@ static inline void kgsl_syncsource_put(struct kgsl_syncsource *syncsource)
 
 static inline void kgsl_syncsource_process_release_syncsources(
 		struct kgsl_process_private *private)
+{
+
+}
+
+bool is_kgsl_fence(struct dma_fence *f)
 {
 
 }
