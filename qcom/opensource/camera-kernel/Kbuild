@@ -40,7 +40,7 @@ ifeq ($(CONFIG_ARCH_SHIMA), y)
 include $(CAMERA_KERNEL_ROOT)/config/shima.mk
 endif
 
-ifneq (,$(filter fogona fogona_factory, $(TARGET_PRODUCT)))
+ifeq ($(CONFIG_FOGONA_DTB), y)
 include $(CAMERA_KERNEL_ROOT)/config/fogona.mk
 endif
 
