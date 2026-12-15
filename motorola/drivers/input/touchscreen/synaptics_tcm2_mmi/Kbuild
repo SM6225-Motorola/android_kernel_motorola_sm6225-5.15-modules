@@ -1,9 +1,9 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
 EXTRA_CFLAGS += \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm2_mmi \
-                -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm2_mmi/tcm
+		-I$(srctree)/../sm6225-5.15-modules/motorola/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm2_mmi \
+                -I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm2_mmi/tcm
 
 obj-m := synaptics_v2_mmi.o
 synaptics_v2_mmi-objs := \

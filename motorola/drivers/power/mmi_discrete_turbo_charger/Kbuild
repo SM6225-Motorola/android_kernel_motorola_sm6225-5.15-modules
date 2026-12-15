@@ -1,7 +1,7 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/power/mmi_discrete_turbo_charger
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/power/mmi_discrete_turbo_charger
 
 ifneq ($(filter m y,$(CONFIG_MMI_QC3P_WT6670_DETECTED)),)
         EXTRA_CFLAGS += -DCONFIG_MMI_QC3P_WT6670_DETECTED

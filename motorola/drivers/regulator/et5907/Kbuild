@@ -1,5 +1,5 @@
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include
 
 et5907-objs += et5907-regulator.o
 obj-m	+= et5907.o

@@ -1,7 +1,7 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm_mmi_v2
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/synaptics_tcm_mmi_v2
 
 ifneq ($(filter m y,$(USE_TOUCHSCREEN_MMI_I2C)),)
     obj-m += synaptics_i2c.o

@@ -1,10 +1,10 @@
 CONFIG_DRM_PANEL_EVENT_NOTIFICATIONS := y
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4 \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4/focaltech_test
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4 \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/focaltech_touch_v3_4/focaltech_test
 
 obj-m := focaltech_v3_4.o
 focaltech_v3_4-objs += focaltech_core.o

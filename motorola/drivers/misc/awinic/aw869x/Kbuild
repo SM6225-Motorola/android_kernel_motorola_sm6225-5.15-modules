@@ -1,6 +1,6 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include
 
 ifneq ($(filter m y,$(CONFIG_INPUT_AWINIC_HAPTIC)),)
 	EXTRA_CFLAGS += -DCONFIG_INPUT_AWINIC_HAPTIC

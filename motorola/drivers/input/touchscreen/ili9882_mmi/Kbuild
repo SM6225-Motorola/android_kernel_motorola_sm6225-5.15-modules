@@ -1,9 +1,9 @@
 CONFIG_DRM_PANEL_EVENT_NOTIFICATIONS := y
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/ili9882_mmi \
-		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/ili9882_mmi/firmware
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/ili9882_mmi \
+		-I$(srctree)/../sm6225-5.15-modules/motorola/drivers/input/touchscreen/ili9882_mmi/firmware
 
 ifeq ($(filter m y, $(CONFIG_TOUCHSCREEN_ILITEK_CHIPSET)),)
 	obj-m += ili9882_mmi.o

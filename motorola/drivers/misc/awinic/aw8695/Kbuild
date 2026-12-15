@@ -8,6 +8,6 @@ ifneq ($(filter y,$(CONFIG_AW8965_VIBRATOR_SHORT_WAV_ENABLE)),)
 endif
 
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include
+EXTRA_CFLAGS += -I$(srctree)/../sm6225-5.15-modules/motorola/include
 
 obj-m += aw8695.o
