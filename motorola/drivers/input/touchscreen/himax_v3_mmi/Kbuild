@@ -1,7 +1,7 @@
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(TOP)/motorola/kernel/modules/include \
-		-I$(TOP)/motorola/kernel/modules/drivers/input/touchscreen/himax_v3_mmi
+EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \
+		-I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/drivers/input/touchscreen/himax_v3_mmi
 EXTRA_CFLAGS += -DCONFIG_TOUCHSCREEN_HIMAX_DEBUG \
 		-DCONFIG_TOUCHSCREEN_HIMAX_INSPECT
 

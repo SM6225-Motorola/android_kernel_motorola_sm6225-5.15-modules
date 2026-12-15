@@ -1,5 +1,5 @@
 EXTRA_CFLAGS += -Wall
-EXTRA_CFLAGS += -I$(TOP)/motorola/kernel/modules/include
+EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include
 
 wl2866d-objs += wl2866d-regulator.o
 obj-m	+= wl2866d.o
