@@ -226,7 +226,7 @@ static bool resetSoftware(Context *ctx)
     return res;
 }
 
-static Context *getNewInstance()
+static Context *getNewInstance(void)
 {
     int index;
     Context *ctx = NULL;
@@ -1520,7 +1520,7 @@ bool bos0614GetFifoSpace(HapticDriver *driver, uint16_t *availableSpace)
     return res;
 }
 
-uint16_t bos0614GetMaxFifoSpace()
+uint16_t bos0614GetMaxFifoSpace(void)
 {
     return MAXIMUM_DATA_LENGTH;
 }
@@ -1764,7 +1764,7 @@ size_t bos0614GetError(HapticDriver *driver, BosError *errors, size_t maxLength)
     return length;
 }
 
-size_t bos0614NbrOfRegister()
+size_t bos0614NbrOfRegister(void)
 {
     return (BOS0614_MAXIMUM_REG_ADDR + 1);
 }

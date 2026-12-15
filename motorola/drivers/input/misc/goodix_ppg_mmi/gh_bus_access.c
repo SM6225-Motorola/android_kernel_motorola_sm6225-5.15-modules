@@ -115,7 +115,7 @@ int gh_ioctl_transfer_raw_cmd(struct gh_device *gh_dev, unsigned long arg,unsign
  }
 
 
-int gh_init_transfer_buffer()
+int gh_init_transfer_buffer(void)
 {
     int retval = 0;
 	int len = TANSFER_MAX_LEN;
@@ -136,7 +136,7 @@ int gh_init_transfer_buffer()
 
 }
 
-int gh_free_transfer_buffer()
+int gh_free_transfer_buffer(void)
 {
 	kfree(g_tx_buf);
 	kfree(g_rx_buf);

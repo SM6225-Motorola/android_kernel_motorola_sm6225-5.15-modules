@@ -18,6 +18,8 @@ typedef s32 HFI_S32;
 typedef u64 HFI_U64;
 typedef u32 HFI_BOOL;
 
+#include <linux/minmax.h>
+
 #ifndef MIN
 #define  MIN(x, y) (((x) < (y)) ? (x) : (y))
 #endif
