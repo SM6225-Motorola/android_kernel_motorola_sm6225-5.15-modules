@@ -1,10 +1,6 @@
-ifeq ($(strip $(MODULE_KERNEL_VERSION)), 5.15)
 MAKE_OPTION = 1
 else ifeq ($(strip $(MODULE_KERNEL_VERSION)), 5.10)
 MAKE_OPTION = 1
-else
-MAKE_OPTION = 0
-endif
 
 ifeq ($(strip $(MAKE_OPTION)), 1)
 all: modules
@@ -22,10 +18,10 @@ else
 KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
 
 all:
-	$(MAKE) -C $(KERNEL_SRC) M=$(shell pwd) modules $(KBUILD_OPTIONS)
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules $(KBUILD_OPTIONS)
 
 modules_install:
-	$(MAKE) INSTALL_MOD_STRIP=1 -C $(KERNEL_SRC) M=$(shell pwd) modules_install
+	$(MAKE) INSTALL_MOD_STRIP=1 -C $(KERNEL_SRC) M=$(M) modules_install
 
 clean:
 	$(MAKE) -C $(KERNEL_SRC) M=$(PWD) clean
