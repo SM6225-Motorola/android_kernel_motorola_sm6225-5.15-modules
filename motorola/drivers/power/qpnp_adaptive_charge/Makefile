@@ -1,3 +1,4 @@
+CONFIG_USE_MMI_CHARGER := y
 all: modules
 
 modules:
@@ -14,5 +15,5 @@ clean:
 	rm -rf .tmp_versions
 
 ifneq ($(filter m y, $(CONFIG_USE_MMI_CHARGER)),)
-       KBUILD_EXTRA_SYMBOLS += $(OUT_DIR)/../sm6225-5.15-modules/motorola/drivers/power/mmi_charger/Module.symvers
+       KBUILD_EXTRA_SYMBOLS += $(KERNEL_SRC)/../sm6225-5.15-modules/motorola/drivers/power/mmi_charger/Module.symvers
 endif
