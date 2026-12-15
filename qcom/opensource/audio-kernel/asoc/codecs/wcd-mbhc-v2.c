@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Copyright (c) 2015-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 #include <linux/module.h>
 #include <linux/init.h>
@@ -18,12 +18,7 @@
 #include <linux/input.h>
 #include <linux/firmware.h>
 #include <linux/completion.h>
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-#include <linux/soc/qcom/wcd939x-i2c.h>
-#endif
-#if IS_ENABLED(CONFIG_QCOM_FSA4480_I2C)
 #include <linux/soc/qcom/fsa4480-i2c.h>
-#endif
 #include <linux/usb/typec.h>
 #include <sound/soc.h>
 #include <sound/jack.h>
@@ -47,6 +42,7 @@ struct mutex hphr_pa_lock;
 void wcd_mbhc_jack_report(struct wcd_mbhc *mbhc,
 			  struct snd_soc_jack *jack, int status, int mask)
 {
+	pr_info("%s: status %d, mask 0x%x\n", __func__, status, mask);
 	snd_soc_jack_report(jack, status, mask);
 }
 EXPORT_SYMBOL(wcd_mbhc_jack_report);
@@ -581,8 +577,8 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 
 	WCD_MBHC_RSC_ASSERT_LOCKED(mbhc);
 
-	pr_debug("%s: enter insertion %d hph_status %x\n",
-		 __func__, insertion, mbhc->hph_status);
+	pr_info("%s: enter insertion %d hph_status %x jack_type %d\n",
+		 __func__, insertion, mbhc->hph_status, jack_type);
 	if (!insertion) {
 		/* Report removal */
 		mbhc->hph_status &= ~jack_type;
@@ -619,7 +615,7 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 
 		mbhc->hph_type = WCD_MBHC_HPH_NONE;
 		mbhc->zl = mbhc->zr = 0;
-		pr_debug("%s: Reporting removal %d(%x)\n", __func__,
+		pr_info("%s: Reporting removal %d(%x)\n", __func__,
 			 jack_type, mbhc->hph_status);
 		wcd_mbhc_jack_report(mbhc, &mbhc->headset_jack,
 				mbhc->hph_status, WCD_MBHC_JACK_MASK);
@@ -662,7 +658,7 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 			mbhc->hph_type = WCD_MBHC_HPH_NONE;
 			mbhc->zl = mbhc->zr = 0;
 			if (!mbhc->force_linein) {
-				pr_debug("%s: Reporting removal (%x)\n",
+				pr_info("%s: Reporting removal (%x)\n",
 					 __func__, mbhc->hph_status);
 				wcd_mbhc_jack_report(mbhc, &mbhc->headset_jack,
 					0, WCD_MBHC_JACK_MASK);
@@ -716,7 +712,7 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 		} else if (jack_type == SND_JACK_LINEOUT)
 			mbhc->current_plug = MBHC_PLUG_TYPE_HIGH_HPH;
 		else {
-			pr_debug("%s: invalid Jack type %d\n",__func__, jack_type);
+			pr_info("%s: invalid Jack type %d\n",__func__, jack_type);
 		}
 
 		if (mbhc->mbhc_cb->hph_pa_on_status)
@@ -736,8 +732,10 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 					&mbhc->zl, &mbhc->zr);
 			WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_FSM_EN,
 						 fsm_en);
-			if ((mbhc->zl > mbhc->mbhc_cfg->linein_th) &&
-				(mbhc->zr > mbhc->mbhc_cfg->linein_th) &&
+			pr_info("%s,zr=%d,zl=%d,linein_th=%d", __func__, mbhc->zr, mbhc->zl, mbhc->mbhc_cfg->linein_th);
+			if ((((mbhc->zl > mbhc->mbhc_cfg->linein_th) &&
+				(mbhc->zr > mbhc->mbhc_cfg->linein_th)) ||
+				(mbhc->zl == 0)|| (mbhc->zr == 0)) &&
 				(jack_type == SND_JACK_HEADPHONE)) {
 				jack_type = SND_JACK_LINEOUT;
 				mbhc->force_linein = true;
@@ -756,7 +754,7 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 							mbhc->hph_status,
 							WCD_MBHC_JACK_MASK);
 				}
-				pr_debug("%s: Marking jack type as SND_JACK_LINEOUT\n",
+				pr_info("%s: Marking jack type as SND_JACK_LINEOUT\n",
 				__func__);
 			}
 		}
@@ -791,14 +789,14 @@ void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 		    mbhc->mbhc_cb->mbhc_micb_ramp_control)
 			mbhc->mbhc_cb->mbhc_micb_ramp_control(component, false);
 
-		pr_debug("%s: Reporting insertion %d(%x)\n", __func__,
+		pr_info("%s: Reporting insertion %d(%x)\n", __func__,
 			 jack_type, mbhc->hph_status);
 		wcd_mbhc_jack_report(mbhc, &mbhc->headset_jack,
 				    (mbhc->hph_status | SND_JACK_MECHANICAL),
 				    WCD_MBHC_JACK_MASK);
 		wcd_mbhc_clr_and_turnon_hph_padac(mbhc);
 	}
-	pr_debug("%s: leave hph_status %x\n", __func__, mbhc->hph_status);
+	pr_info("%s: leave hph_status %x\n", __func__, mbhc->hph_status);
 }
 EXPORT_SYMBOL(wcd_mbhc_report_plug);
 
@@ -814,7 +812,7 @@ void wcd_mbhc_elec_hs_report_unplug(struct wcd_mbhc *mbhc)
 	else
 		pr_info("%s: hs_detect_plug work not cancelled\n", __func__);
 
-	pr_debug("%s: Report extension cable\n", __func__);
+	pr_info("%s: Report extension cable\n", __func__);
 	wcd_mbhc_report_plug(mbhc, 1, SND_JACK_LINEOUT);
 	extcon_set_state_sync(mbhc->extdev, EXTCON_JACK_LINE_OUT, 1);
 	/*
@@ -854,7 +852,7 @@ void wcd_mbhc_find_plug_and_report(struct wcd_mbhc *mbhc,
 		return;
 	}
 
-	pr_debug("%s: enter current_plug(%d) new_plug(%d)\n",
+	pr_info("%s: enter current_plug(%d) new_plug(%d)\n",
 		 __func__, mbhc->current_plug, plug_type);
 
 	WCD_MBHC_RSC_ASSERT_LOCKED(mbhc);
@@ -883,6 +881,8 @@ void wcd_mbhc_find_plug_and_report(struct wcd_mbhc *mbhc,
 #if IS_ENABLED(CONFIG_AUDIO_QGKI)
 		wcd_mbhc_report_plug(mbhc, 1, SND_JACK_UNSUPPORTED);
 #endif /* CONFIG_AUDIO_QGKI */
+		 if (mbhc->current_plug == MBHC_PLUG_TYPE_NONE)
+			mbhc->current_plug = MBHC_PLUG_TYPE_GND_MIC_SWAP;
 		ret = extcon_set_state_sync(mbhc->extdev, EXTCON_MECHANICAL, 1);
 	} else if (plug_type == MBHC_PLUG_TYPE_HEADSET) {
 		if (mbhc->mbhc_cfg->enable_anc_mic_detect &&
@@ -928,7 +928,7 @@ void wcd_mbhc_find_plug_and_report(struct wcd_mbhc *mbhc,
 		     mbhc->current_plug, plug_type);
 	}
 exit:
-	pr_debug("%s: leave\n", __func__);
+	pr_info("%s: leave\n", __func__);
 }
 EXPORT_SYMBOL(wcd_mbhc_find_plug_and_report);
 
@@ -961,37 +961,6 @@ static bool wcd_mbhc_moisture_detect(struct wcd_mbhc *mbhc, bool detection_type)
 	}
 
 	return ret;
-}
-
-static void wcd_mbhc_set_hsj_connect(struct wcd_mbhc *mbhc, bool connect)
-{
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-	struct snd_soc_component *component = mbhc->component;
-
-	if (mbhc->wcd_aatc_dev_np) {
-		if (connect) {
-			if (mbhc->mbhc_cb && mbhc->mbhc_cb->zdet_leakage_resistance) {
-				/* enable 1M pull-up */
-				mbhc->mbhc_cb->zdet_leakage_resistance(mbhc, false);
-			}
-
-			if (of_find_property(component->card->dev->of_node,
-						"qcom,usbss-hsj-connect-enabled", NULL))
-				wcd_usbss_switch_update(WCD_USBSS_HSJ_CONNECT,
-							WCD_USBSS_CABLE_CONNECT);
-		} else {
-			if (of_find_property(component->card->dev->of_node,
-						"qcom,usbss-hsj-connect-enabled", NULL))
-				wcd_usbss_switch_update(WCD_USBSS_HSJ_CONNECT,
-							WCD_USBSS_CABLE_DISCONNECT);
-
-			if (mbhc->mbhc_cb && mbhc->mbhc_cb->zdet_leakage_resistance) {
-				/* disable 1M pull-up */
-				mbhc->mbhc_cb->zdet_leakage_resistance(mbhc, true);
-			}
-		}
-	}
-#endif
 }
 
 static void wcd_mbhc_swch_irq_handler(struct wcd_mbhc *mbhc)
@@ -1035,7 +1004,6 @@ static void wcd_mbhc_swch_irq_handler(struct wcd_mbhc *mbhc)
 	if ((mbhc->current_plug == MBHC_PLUG_TYPE_NONE) &&
 	    detection_type) {
 
-		wcd_mbhc_set_hsj_connect(mbhc, 1);
 		/* If moisture is present, then enable polling, disable
 		 * moisture detection and wait for interrupt
 		 */
@@ -1151,7 +1119,6 @@ static void wcd_mbhc_swch_irq_handler(struct wcd_mbhc *mbhc)
 				mbhc->mbhc_cb->mbhc_moisture_detect_en(mbhc,
 									false);
 		}
-		wcd_mbhc_set_hsj_connect(mbhc, 0);
 
 	} else if (!detection_type) {
 		/* Disable external voltage source to micbias if present */
@@ -1174,20 +1141,11 @@ static irqreturn_t wcd_mbhc_mech_plug_detect_irq(int irq, void *data)
 	int r = IRQ_HANDLED;
 	struct wcd_mbhc *mbhc = data;
 
-	pr_debug("%s: enter\n", __func__);
-
+	pr_info("%s: enter\n", __func__);
 	if (mbhc == NULL) {
 		pr_err("%s: NULL irq data\n", __func__);
 		return IRQ_NONE;
 	}
-	/* WCD USB AATC did not required mech plug detection, will receive
-	 * insertion/removal events from UCSI layer
-	 */
-	if (mbhc->mbhc_cfg->enable_usbc_analog && mbhc->wcd_aatc_dev_np) {
-		pr_debug("%s: leave, (irq_none)\n", __func__);
-		return IRQ_NONE;
-	}
-
 	if (unlikely((mbhc->mbhc_cb->lock_sleep(mbhc, true)) == false)) {
 		pr_warn("%s: failed to hold suspend\n", __func__);
 		r = IRQ_NONE;
@@ -1196,7 +1154,7 @@ static irqreturn_t wcd_mbhc_mech_plug_detect_irq(int irq, void *data)
 		wcd_mbhc_swch_irq_handler(mbhc);
 		mbhc->mbhc_cb->lock_sleep(mbhc, false);
 	}
-	pr_debug("%s: leave %d\n", __func__, r);
+	pr_info("%s: leave %d\n", __func__, r);
 	return r;
 }
 
@@ -1247,7 +1205,7 @@ static void wcd_btn_lpress_fn(struct work_struct *work)
 
 	WCD_MBHC_REG_READ(WCD_MBHC_BTN_RESULT, btn_result);
 	if (mbhc->current_plug == MBHC_PLUG_TYPE_HEADSET) {
-		pr_debug("%s: Reporting long button press event, btn_result: %d\n",
+		pr_info("%s: Reporting long button press event, btn_result: %d\n",
 			 __func__, btn_result);
 		wcd_mbhc_jack_report(mbhc, &mbhc->button_jack,
 				mbhc->buttons_pressed, mbhc->buttons_pressed);
@@ -1336,7 +1294,7 @@ static irqreturn_t wcd_mbhc_release_handler(int irq, void *data)
 	struct wcd_mbhc *mbhc = data;
 	int ret;
 
-	pr_debug("%s: enter\n", __func__);
+	pr_info("%s: enter\n", __func__);
 	WCD_MBHC_RSC_LOCK(mbhc);
 	if (wcd_swch_level_remove(mbhc)) {
 		pr_debug("%s: Switch level is low ", __func__);
@@ -1366,7 +1324,7 @@ static irqreturn_t wcd_mbhc_release_handler(int irq, void *data)
 	if (mbhc->buttons_pressed & WCD_MBHC_JACK_BUTTON_MASK) {
 		ret = wcd_cancel_btn_work(mbhc);
 		if (ret == 0) {
-			pr_debug("%s: Reporting long button release event\n",
+			pr_info("%s: Reporting long button release event\n",
 				 __func__);
 			wcd_mbhc_jack_report(mbhc, &mbhc->button_jack,
 					0, mbhc->buttons_pressed);
@@ -1375,7 +1333,7 @@ static irqreturn_t wcd_mbhc_release_handler(int irq, void *data)
 				pr_debug("%s: Switch irq kicked in, ignore\n",
 					__func__);
 			} else {
-				pr_debug("%s: Reporting btn press\n",
+				pr_info("%s: Reporting btn press\n",
 					 __func__);
 				wcd_mbhc_jack_report(mbhc,
 						     &mbhc->button_jack,
@@ -1391,7 +1349,7 @@ static irqreturn_t wcd_mbhc_release_handler(int irq, void *data)
 		mbhc->buttons_pressed &= ~WCD_MBHC_JACK_BUTTON_MASK;
 	}
 exit:
-	pr_debug("%s: leave\n", __func__);
+	pr_info("%s: leave\n", __func__);
 	WCD_MBHC_RSC_UNLOCK(mbhc);
 	return IRQ_HANDLED;
 }
@@ -1707,71 +1665,22 @@ static int wcd_mbhc_set_keycode(struct wcd_mbhc *mbhc)
 	return result;
 }
 
-#if IS_ENABLED(CONFIG_QCOM_FSA4480_I2C) || IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
+#if IS_ENABLED(CONFIG_QCOM_FSA4480_I2C)
 static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 					   unsigned long mode, void *ptr)
 {
-	struct wcd_mbhc *mbhc = container_of(nb, struct wcd_mbhc, aatc_dev_nb);
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-	int l_det_en = 0, detection_type = 0;
-	bool *cable_status = (bool *) ptr;
-#endif
+	struct wcd_mbhc *mbhc = container_of(nb, struct wcd_mbhc, fsa_nb);
 
 	if (!mbhc)
 		return -EINVAL;
 
+	dev_info(mbhc->component->dev, "%s: mode = %lu\n", __func__, mode);
+
 	if (mode == TYPEC_ACCESSORY_AUDIO) {
-		dev_dbg(mbhc->component->dev, "enter, %s: mode = %lu\n", __func__, mode);
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-		if (mbhc->wcd_aatc_dev_np) {
-			if (cable_status == NULL)
-				wcd_usbss_switch_update(WCD_USBSS_AATC, WCD_USBSS_CABLE_CONNECT);
-			else {
-				if (!*cable_status)
-					wcd_usbss_switch_update(WCD_USBSS_AATC,
-									WCD_USBSS_CABLE_CONNECT);
-				else
-					dev_dbg(mbhc->component->dev,
-						"skip AATC switch settings, cable_status= %d",
-						*cable_status);
-			}
-		}
-#endif
 		if (mbhc->mbhc_cb->clk_setup)
 			mbhc->mbhc_cb->clk_setup(mbhc->component, true);
+		/* insertion detected, enable L_DET_EN */
 		WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_L_DET_EN, 1);
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-		if (mbhc->wcd_aatc_dev_np) {
-			if (unlikely((mbhc->mbhc_cb->lock_sleep(mbhc, true)) == false))
-				pr_warn("%s: failed to hold suspend\n", __func__);
-			else {
-				if (mbhc->current_plug == MBHC_PLUG_TYPE_NONE)
-					wcd_mbhc_swch_irq_handler(mbhc);
-				mbhc->mbhc_cb->lock_sleep(mbhc, false);
-			}
-		}
-#endif
-	} else if (mode < TYPEC_MAX_ACCESSORY) {
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-		if (mbhc->wcd_aatc_dev_np) {
-			WCD_MBHC_REG_READ(WCD_MBHC_L_DET_EN, l_det_en);
-			WCD_MBHC_REG_READ(WCD_MBHC_MECH_DETECTION_TYPE, detection_type);
-			if ((mode == TYPEC_ACCESSORY_NONE) && !detection_type) {
-				wcd_usbss_switch_update(WCD_USBSS_AATC, WCD_USBSS_CABLE_DISCONNECT);
-				if (unlikely((mbhc->mbhc_cb->lock_sleep(mbhc, true)) == false))
-					pr_warn("%s: failed to hold suspend\n", __func__);
-				else {
-					wcd_mbhc_swch_irq_handler(mbhc);
-					mbhc->mbhc_cb->lock_sleep(mbhc, false);
-				}
-				dev_dbg(mbhc->component->dev,
-					"leave, %s: mode = %lu\n", __func__, mode);
-			}
-		}
-#endif
-	} else if (mode == TYPEC_MAX_ACCESSORY) {
-		if (mbhc->mbhc_cb->surge_reset_routine)
-			mbhc->mbhc_cb->surge_reset_routine(mbhc);
 	}
 	return 0;
 }
@@ -1779,7 +1688,6 @@ static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 					   unsigned long mode, void *ptr)
 {
-	pr_info("%s: mode = %lu, handler not implemented\n", __func__, mode);
 	return 0;
 }
 #endif
@@ -1816,25 +1724,19 @@ int wcd_mbhc_start(struct wcd_mbhc *mbhc, struct wcd_mbhc_config *mbhc_cfg)
 			"%s: skipping USB c analog configuration\n", __func__);
 	}
 
-	/* Parse wcd_usbss/fsa switch handle */
+	/* Parse fsa switch handle */
 	if (mbhc_cfg->enable_usbc_analog) {
 		dev_dbg(mbhc->component->dev, "%s: usbc analog enabled\n",
-					__func__);
+				__func__);
 		mbhc->swap_thr = GND_MIC_USBC_SWAP_THRESHOLD;
-		if (!mbhc->wcd_aatc_dev_np && !mbhc->fsa_aatc_dev_np) {
-			dev_err(card->dev, "%s: wcd939x or fsa i2c node not found\n",
-									__func__);
+		mbhc->fsa_np = of_parse_phandle(card->dev->of_node,
+				"fsa4480-i2c-handle", 0);
+		if (!mbhc->fsa_np) {
+			dev_err(card->dev, "%s: fsa4480 i2c node not found\n",
+				__func__);
 			rc = -EINVAL;
 			goto err;
 		}
-	}
-
-	/* Disable moisture detect and duty cycle for WCD USB AATC HS*/
-	if (mbhc_cfg->enable_usbc_analog) {
-		mbhc_cfg->moisture_en = false;
-		mbhc_cfg->moisture_duty_cycle_en = false;
-		pr_debug("%s: Disable moisture detect and duty cycle of AATC\n",
-			__func__);
 	}
 
 	/* Set btn key code */
@@ -1860,14 +1762,9 @@ int wcd_mbhc_start(struct wcd_mbhc *mbhc, struct wcd_mbhc_config *mbhc_cfg)
 	}
 
 	if (mbhc_cfg->enable_usbc_analog) {
-		mbhc->aatc_dev_nb.notifier_call = wcd_mbhc_usbc_ana_event_handler;
-		mbhc->aatc_dev_nb.priority = 0;
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-		if (mbhc->wcd_aatc_dev_np)
-			rc = wcd_usbss_reg_notifier(&mbhc->aatc_dev_nb, mbhc->wcd_aatc_dev_np);
-#endif
-		if (mbhc->fsa_aatc_dev_np)
-			rc = fsa4480_reg_notifier(&mbhc->aatc_dev_nb, mbhc->fsa_aatc_dev_np);
+		mbhc->fsa_nb.notifier_call = wcd_mbhc_usbc_ana_event_handler;
+		mbhc->fsa_nb.priority = 0;
+		rc = fsa4480_reg_notifier(&mbhc->fsa_nb, mbhc->fsa_np);
 	}
 
 	return rc;
@@ -1902,12 +1799,9 @@ void wcd_mbhc_stop(struct wcd_mbhc *mbhc)
 		mbhc->mbhc_fw = NULL;
 		mbhc->mbhc_cal = NULL;
 	}
-#if IS_ENABLED(CONFIG_QCOM_WCD_USBSS_I2C)
-	if (mbhc->mbhc_cfg->enable_usbc_analog && mbhc->wcd_aatc_dev_np)
-		wcd_usbss_unreg_notifier(&mbhc->aatc_dev_nb, mbhc->wcd_aatc_dev_np);
-#endif
-	if (mbhc->mbhc_cfg->enable_usbc_analog && mbhc->fsa_aatc_dev_np)
-		fsa4480_unreg_notifier(&mbhc->aatc_dev_nb, mbhc->fsa_aatc_dev_np);
+
+	if (mbhc->mbhc_cfg->enable_usbc_analog)
+		fsa4480_unreg_notifier(&mbhc->fsa_nb, mbhc->fsa_np);
 
 	pr_debug("%s: leave\n", __func__);
 }
@@ -1976,11 +1870,6 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 		mbhc->moist_iref = hph_moist_config[1];
 		mbhc->moist_rref = hph_moist_config[2];
 	}
-
-	mbhc->wcd_aatc_dev_np = of_parse_phandle(card->dev->of_node,
-					"wcd939x-i2c-handle", 0);
-	mbhc->fsa_aatc_dev_np = of_parse_phandle(card->dev->of_node,
-					"fsa4480-i2c-handle", 0);
 
 	mbhc->in_swch_irq_handler = false;
 	mbhc->current_plug = MBHC_PLUG_TYPE_NONE;

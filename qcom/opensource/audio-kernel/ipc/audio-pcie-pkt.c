@@ -1,4 +1,5 @@
-/* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+/* Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2022-2023, Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 and
@@ -41,6 +42,7 @@ module_param_named(debug_mask, audio_pkt_debug_mask, int, 0664);
 #define APM_CMD_SHARED_MEM_MAP_REGIONS		0x0100100C
 #define APM_CMD_RSP_SHARED_MEM_MAP_REGIONS         0x02001001
 #define VCPM_PARAM_ID_VOICE_CONFIG              0x08001162
+#define APM_CMD_SHARED_SATELLITE_MEM_MAP_REGIONS	0x01001026
 #define APM_MEMORY_MAP_BIT_MASK_IS_OFFSET_MODE	0x00000004UL
 #define DATA_CMD_RSP_WR_SH_MEM_EP_DATA_BUFFER_DONE_V2 0x05001004
 #define DATA_CMD_RSP_RD_SH_MEM_EP_DATA_BUFFER_DONE_V2 0x05001005
@@ -49,6 +51,7 @@ module_param_named(debug_mask, audio_pkt_debug_mask, int, 0664);
 
 void *paddr_tmp = NULL;
 static uint32_t tmp_memhandle = 0;
+
 enum {
 	AUDIO_PKT_INFO = 1U << 0,
 };
@@ -69,8 +72,13 @@ do {									      \
 
 #define MODULE_NAME "audio-pkt"
 #define MINOR_NUMBER_COUNT 1
+#ifdef CONFIG_AUDIO_GPR_DOMAIN_MODEM
+#define AUDPKT_DRIVER_NAME "aud_pasthru_modem"
+#define CHANNEL_NAME "modem_apps"
+#else
 #define AUDPKT_DRIVER_NAME "aud_pasthru_adsp"
 #define CHANNEL_NAME "adsp_apps"
+#endif
 #define MAX_PACKET_SIZE 4096
 
 enum audio_pkt_state {
@@ -127,6 +135,14 @@ struct audio_pkt_apm_cmd_shared_mem_map_regions_t {
 
 };
 
+struct audio_pkt_apm_cmd_shared_satellite_mem_map_regions_t {
+	uint32_t master_mem_handle;
+	uint32_t satellite_proc_domain_id;
+	uint16_t mem_pool_id;
+	uint16_t num_regions;
+	uint32_t property_flag;
+};
+
 struct audio_pkt_apm_shared_map_region_payload_t {
 	uint32_t shm_addr_lsw;
 	uint32_t shm_addr_msw;
@@ -135,6 +151,11 @@ struct audio_pkt_apm_shared_map_region_payload_t {
 
 struct audio_pkt_apm_mem_map {
 	struct audio_pkt_apm_cmd_shared_mem_map_regions_t mmap_header;
+	struct audio_pkt_apm_shared_map_region_payload_t mmap_payload;
+};
+
+struct audio_pkt_apm_satellite_mem_map {
+	struct audio_pkt_apm_cmd_shared_satellite_mem_map_regions_t mmap_header;
 	struct audio_pkt_apm_shared_map_region_payload_t mmap_payload;
 };
 
@@ -180,6 +201,11 @@ struct audio_rd_gpr_pkt {
 
 struct apm_cmd_rsp_shared_mem_map_regions_t {
 	uint32_t mem_map_handle;
+};
+
+struct audio_satellite_gpr_pkt {
+	struct gpr_hdr audpkt_hdr;
+	struct audio_pkt_apm_satellite_mem_map audpkt_mem_map;
 };
 
 typedef void (*audio_pkt_clnt_cb_fn) (void *buf, int len, void *priv);
@@ -317,8 +343,8 @@ ssize_t audio_pkt_read(struct file * file, char __user * buf,
 
 		/* Wait until we get data or the endpoint goes away */
 		if (wait_event_interruptible(audpkt_dev->readq,
-					     !skb_queue_empty
-					     (&audpkt_dev->queue)))
+					     !skb_queue_empty(&audpkt_dev->
+							      queue)))
 			return -ERESTARTSYS;
 
 		spin_lock_irqsave(&audpkt_dev->queue_lock, flags);
@@ -346,27 +372,58 @@ int audpkt_chk_and_update_physical_addr(struct audio_gpr_pkt *gpr_pkt)
 {
 	int ret = 0;
 	size_t pa_len = 0;
-	dma_addr_t paddr;
+	u64 paddr;
 	void *vaddr;
 
 	if (gpr_pkt->audpkt_mem_map.mmap_header.property_flag &
 	    APM_MEMORY_MAP_BIT_MASK_IS_OFFSET_MODE) {
-		ret =
-		    msm_audio_get_buf_addr((int)gpr_pkt->audpkt_mem_map.
-				    	   mmap_payload.shm_addr_lsw, &paddr,
-					   &vaddr, &pa_len);
+		ret = msm_audio_get_buf_addr((int)gpr_pkt->audpkt_mem_map.
+					     mmap_payload.shm_addr_lsw, &paddr,
+					     &vaddr, &pa_len);
 		if (ret < 0) {
 			AUDIO_PKT_ERR("%s Get phy. address failed, ret %d\n",
 				      __func__, ret);
 			return ret;
 		}
-		AUDIO_PKT_INFO("%s physical address %pK lsw %pK size %d",
+		AUDIO_PKT_INFO("%s physical address %pK  lsw %pK size %d \n",
 			       __func__, (void *)paddr,
-			       gpr_pkt->audpkt_mem_map.
-			       mmap_payload.shm_addr_lsw,
-			       gpr_pkt->audpkt_mem_map.
-			       mmap_payload.mem_size_bytes);
+			       gpr_pkt->audpkt_mem_map.mmap_payload.
+			       shm_addr_lsw,
+			       gpr_pkt->audpkt_mem_map.mmap_payload.
+			       mem_size_bytes);
 		paddr_tmp = vaddr;
+		gpr_pkt->audpkt_mem_map.mmap_payload.shm_addr_lsw = (u32) paddr;
+		gpr_pkt->audpkt_mem_map.mmap_payload.shm_addr_msw =
+		    (u32) (paddr >> 32);
+
+	}
+	return ret;
+}
+
+/**
+ * audpkt_chk_and_update_satellite_physical_addr - Update physical address for satellite proc pkt
+ * gpr_pkt:       Pointer to the gpr packet structure.
+ */
+int audpkt_chk_and_update_satellite_physical_addr(struct audio_satellite_gpr_pkt
+						  *gpr_pkt)
+{
+	int ret = 0;
+
+	dma_addr_t paddr;
+	size_t pa_len = 0;
+
+	if (gpr_pkt->audpkt_mem_map.mmap_header.property_flag &
+	    APM_MEMORY_MAP_BIT_MASK_IS_OFFSET_MODE) {
+		ret = msm_audio_get_phy_addr((int)gpr_pkt->audpkt_mem_map.
+					     mmap_payload.shm_addr_lsw, &paddr,
+					     &pa_len);
+		if (ret < 0) {
+			AUDIO_PKT_ERR("%s Get phy. address failed, ret %d\n",
+				      __func__, ret);
+			return ret;
+		}
+		AUDIO_PKT_INFO("%s physical address %pK pa_len %d", __func__,
+			       (void *)paddr, pa_len);
 		gpr_pkt->audpkt_mem_map.mmap_payload.shm_addr_lsw =
 		    (uint32_t) paddr;
 		gpr_pkt->audpkt_mem_map.mmap_payload.shm_addr_msw =
@@ -392,7 +449,7 @@ ssize_t audio_pkt_write(struct file * file, const char __user * buf,
 	struct audio_pkt_priv *ap_priv = NULL;
 	struct audio_pkt_device *audpkt_dev = NULL;
 	struct gpr_hdr *audpkt_hdr = NULL;
-	struct audio_wr_gpr_pkt *gpr_pkt;
+	struct audio_wr_gpr_pkt *gpr_pkt_wr;
 	struct audio_rd_gpr_pkt *gpr_pkt_rd;
 	void *kbuf;
 	int ret;
@@ -449,24 +506,40 @@ ssize_t audio_pkt_write(struct file * file, const char __user * buf,
 				      ret);
 			goto free_kbuf;
 		}
+	} else if (audpkt_hdr->opcode ==
+		   APM_CMD_SHARED_SATELLITE_MEM_MAP_REGIONS) {
+		if (count < sizeof(struct audio_satellite_gpr_pkt)) {
+			AUDIO_PKT_ERR("Invalid count %zu\n", count);
+			ret = -EINVAL;
+			goto free_kbuf;
+		}
+		ret = audpkt_chk_and_update_satellite_physical_addr((struct
+								     audio_satellite_gpr_pkt
+								     *)
+								    audpkt_hdr);
+		if (ret < 0) {
+			AUDIO_PKT_ERR("Update Physical Address Failed -%d\n",
+				      ret);
+			goto free_kbuf;
+		}
 	}
 
-	gpr_pkt = (struct audio_wr_gpr_pkt *)audpkt_hdr;
+	gpr_pkt_wr = (struct audio_wr_gpr_pkt *)audpkt_hdr;
 	if (audpkt_hdr->opcode == DATA_CMD_WR_SH_MEM_EP_DATA_BUFFER_V2) {
 		AUDIO_PKT_INFO
 		    ("%s WR_SH dst_domain_id %d  src_domain_id %d src_port %d dst_port %d token %d",
-		     __func__, gpr_pkt->audpkt_hdr.dst_domain_id,
-		     gpr_pkt->audpkt_hdr.src_domain_id,
-		     gpr_pkt->audpkt_hdr.src_port, gpr_pkt->audpkt_hdr.dst_port,
-		     gpr_pkt->audpkt_hdr.token);
+		     __func__, gpr_pkt_wr->audpkt_hdr.dst_domain_id,
+		     gpr_pkt_wr->audpkt_hdr.src_domain_id,
+		     gpr_pkt_wr->audpkt_hdr.src_port,
+		     gpr_pkt_wr->audpkt_hdr.dst_port,
+		     gpr_pkt_wr->audpkt_hdr.token);
 		AUDIO_PKT_INFO("%s WR_SH lsw %d  msw %d size %d mem_handle %d ",
-			       __func__, gpr_pkt->audpkt_wr.data_buf_addr_lsw,
-			       gpr_pkt->audpkt_wr.data_buf_addr_msw,
-			       gpr_pkt->audpkt_wr.data_buf_size,
-			       gpr_pkt->audpkt_wr.data_mem_map_handle);
+			       __func__,
+			       gpr_pkt_wr->audpkt_wr.data_buf_addr_lsw,
+			       gpr_pkt_wr->audpkt_wr.data_buf_addr_msw,
+			       gpr_pkt_wr->audpkt_wr.data_buf_size,
+			       gpr_pkt_wr->audpkt_wr.data_mem_map_handle);
 
-		pr_info("%s: write_memhandle ipK and write_phy_addr %pK \n",
-			__func__, tmp_memhandle, paddr_tmp);
 		update_pcie_wr_memhandle(tmp_memhandle, paddr_tmp,
 					 ap_priv->adev);
 		ret = 0;
@@ -489,13 +562,11 @@ ssize_t audio_pkt_write(struct file * file, const char __user * buf,
 			       gpr_pkt_rd->audpkt_rd.data_buf_addr_msw,
 			       gpr_pkt_rd->audpkt_rd.data_buf_size,
 			       gpr_pkt_rd->audpkt_rd.data_mem_map_handle);
-		pr_info("%s: read_memhandle %pK and read phy addr %pK \n",
-			__func__, tmp_memhandle, paddr_tmp);
+		pr_info("%s: read_memhandle1 %d ", __func__, tmp_memhandle);
 		update_pcie_rd_memhandle(tmp_memhandle, paddr_tmp,
 					 ap_priv->adev);
 	}
 	// add check for vsid here
-
 	payload = GPR_PKT_GET_PAYLOAD(uint32_t, kbuf);
 	if (payload[0] == VCPM_PARAM_ID_VOICE_CONFIG
 	    || payload[1] == VCPM_PARAM_ID_VOICE_CONFIG
@@ -517,6 +588,8 @@ ssize_t audio_pkt_write(struct file * file, const char __user * buf,
 	ret = gpr_send_pkt(ap_priv->adev, (struct gpr_pkt *)kbuf);
 	if (ret < 0) {
 		AUDIO_PKT_ERR("APR Send Packet Failed ret -%d\n", ret);
+		if (ret == -ECONNRESET)
+			ret = -ENETRESET;
 	}
 	mutex_unlock(&audpkt_dev->lock);
 
@@ -536,17 +609,10 @@ free_kbuf:
  */
 static unsigned int audio_pkt_poll(struct file *file, poll_table * wait)
 {
-	struct audio_pkt_priv *ap_priv;
-	struct audio_pkt_device *audpkt_dev;
+	struct audio_pkt_priv *ap_priv = file->private_data;
+	struct audio_pkt_device *audpkt_dev = ap_priv->ap_dev;
 	unsigned int mask = 0;
 	unsigned long flags;
-
-	if (!file || !wait) {
-		return POLLERR;
-	}
-
-	ap_priv = file->private_data;
-	audpkt_dev = ap_priv->ap_dev;
 	if (!audpkt_dev) {
 		AUDIO_PKT_ERR("invalid device handle\n");
 		return POLLERR;
@@ -585,7 +651,6 @@ static int audio_pkt_srvc_callback(struct gpr_device *adev, void *data)
 {
 	struct audio_pkt_priv *ap_priv = dev_get_drvdata(&adev->dev);
 	struct audio_pkt_device *audpkt_dev = ap_priv->ap_dev;
-
 	struct apm_cmd_rsp_shared_mem_map_regions_t *memhandle = NULL;
 
 	unsigned long flags;
@@ -600,18 +665,20 @@ static int audio_pkt_srvc_callback(struct gpr_device *adev, void *data)
 
 	if (hdr->opcode == APM_CMD_RSP_SHARED_MEM_MAP_REGIONS) {
 		AUDIO_PKT_INFO("APM_CMD_RSP_SHARED_MEM_MAP_REGIONS handled\n");
-		memhandle = GPR_PKT_GET_PAYLOAD(struct
-						apm_cmd_rsp_shared_mem_map_regions_t,
-						data);
+		memhandle =
+		    GPR_PKT_GET_PAYLOAD(struct
+					apm_cmd_rsp_shared_mem_map_regions_t,
+					data);
 		tmp_memhandle = memhandle->mem_map_handle;
 
-		/* update_pcie_memhandle(data, paddr_tmp, ap_priv->adev); */
-		/* paddr_tmp = NULL; */
+		//update_pcie_memhandle(data, paddr_tmp, ap_priv->adev);
+		//paddr_tmp = NULL;
 	}
+
 	if (hdr->opcode == DATA_CMD_RSP_WR_SH_MEM_EP_DATA_BUFFER_DONE_V2) {
 		AUDIO_PKT_INFO
 		    ("DATA_CMD_RSP_WR_SH_MEM_EP_DATA_BUFFER_DONE_V2\n");
-		/* data_cmd_write_done(data); */
+		//data_cmd_write_done(data);
 		return 0;
 	}
 
@@ -714,7 +781,8 @@ static struct gpr_driver audio_pkt_driver = {
 		   },
 };
 
-static int audio_pkt_plaform_driver_register_gpr(struct platform_device *pdev, struct audio_pkt_device
+static int audio_pkt_plaform_driver_register_gpr(struct platform_device *pdev,
+						 struct audio_pkt_device
 						 *audpkt_dev)
 {
 	int ret = 0;
@@ -722,6 +790,9 @@ static int audio_pkt_plaform_driver_register_gpr(struct platform_device *pdev, s
 	ap_priv = devm_kzalloc(&pdev->dev, sizeof(*ap_priv), GFP_KERNEL);
 	if (!ap_priv)
 		return -ENOMEM;
+
+	mutex_init(&ap_priv->lock);
+	ap_priv->status = AUDIO_PKT_INIT;
 
 	ret = gpr_driver_register(&audio_pkt_driver);
 	if (ret < 0) {
@@ -731,8 +802,6 @@ static int audio_pkt_plaform_driver_register_gpr(struct platform_device *pdev, s
 		goto err;
 	}
 
-	mutex_init(&ap_priv->lock);
-	ap_priv->status = AUDIO_PKT_INIT;
 	ap_priv->ap_dev = audpkt_dev;
 	ap_priv->dev = audpkt_dev->dev;
 err:
@@ -862,7 +931,7 @@ static int audio_pkt_platform_driver_remove(struct platform_device *adev)
 
 	AUDIO_PKT_INFO("Audio Packet Port Driver Removed\n");
 
-	return -1;
+	return 0;
 
 }
 
