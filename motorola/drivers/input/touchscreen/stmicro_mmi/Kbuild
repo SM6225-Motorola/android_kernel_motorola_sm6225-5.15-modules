@@ -1,3 +1,4 @@
+CONFIG_DRM_PANEL_EVENT_NOTIFICATIONS := y
 # add -Wall to try to catch everything we canss
 # EXTRA_CFLAGS += -Wallss
 EXTRA_CFLAGS += -I$(ANDROID_BUILD_TOP)/kernel/motorola/sm6225-5.15-modules/motorola/include \

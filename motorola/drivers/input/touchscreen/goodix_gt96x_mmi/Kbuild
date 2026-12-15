@@ -1,3 +1,4 @@
+CONFIG_DRM_PANEL_EVENT_NOTIFICATIONS := y
 # add -Wall to try to catch everything we can.
 EXTRA_CFLAGS += -Wall
 EXTRA_CFLAGS += \
