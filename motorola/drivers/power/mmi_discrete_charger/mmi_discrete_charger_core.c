@@ -1523,6 +1523,45 @@ static void batt_external_power_changed(struct power_supply *psy)
 		power_supply_changed(chip->batt_psy);
 }
 
+/*
+ * POWER_SUPPLY_PROP_CHARGING_ENABLED does not exist in 5.15, but the msm-4.19
+ * userspace (vendor.lineage.health) needs battery/charging_enabled and waits
+ * forever for it. Publish it as an attribute with the msm-4.19 semantics.
+ */
+static ssize_t charging_enabled_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct mmi_discrete_charger *chip = power_supply_get_drvdata(psy);
+
+	return sysfs_emit(buf, "%d\n",
+			  !get_effective_result(chip->chg_disable_votable));
+}
+
+static ssize_t charging_enabled_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct mmi_discrete_charger *chip = power_supply_get_drvdata(psy);
+	int val, rc;
+
+	rc = kstrtoint(buf, 0, &val);
+	if (rc)
+		return rc;
+
+	rc = vote(chip->chg_disable_votable, USER_VOTER, !val, 0);
+
+	return rc < 0 ? rc : count;
+}
+static DEVICE_ATTR_RW(charging_enabled);
+
+static struct attribute *batt_psy_attrs[] = {
+	&dev_attr_charging_enabled.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(batt_psy);
+
 static const struct power_supply_desc batt_psy_desc = {
 	.name		= "battery",
 	.type		= POWER_SUPPLY_TYPE_BATTERY,
@@ -3653,6 +3692,7 @@ static int mmi_discrete_probe(struct platform_device *pdev)
 		mmi_charger_ffc_init(chip);
 	}
 
+	psy_cfg.attr_grp = batt_psy_groups;
 	chip->batt_psy = devm_power_supply_register(chip->dev,
 						    &batt_psy_desc,
 						    &psy_cfg);
