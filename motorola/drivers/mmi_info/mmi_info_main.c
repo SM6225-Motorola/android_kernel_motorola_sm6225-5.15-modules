@@ -149,14 +149,13 @@ static int mmi_get_bootarg_dt(char *key, char **value, char *prop, char *spl_fla
 		goto putnode;
 
 	bootargs_tmp_len = strlen(bootargs_tmp);
-	if (!bootargs_str) {
-		/* The following operations need a non-const
-		 * version of bootargs
-		 */
-		bootargs_str = kzalloc(bootargs_tmp_len + 1, GFP_KERNEL);
-		if (!bootargs_str)
-			goto putnode;
-	}
+	/* The following operations need a non-const version of the property.
+	 * Callers copy the value before asking for another one.
+	 */
+	kfree(bootargs_str);
+	bootargs_str = kzalloc(bootargs_tmp_len + 1, GFP_KERNEL);
+	if (!bootargs_str)
+		goto putnode;
 	strlcpy(bootargs_str, bootargs_tmp, bootargs_tmp_len + 1);
 
 	idx = strnstr(bootargs_str, key, strlen(bootargs_str));
@@ -179,10 +178,11 @@ err:
 int mmi_get_bootarg(char *key, char **value)
 {
 #ifdef CONFIG_BOOT_CONFIG
-	return mmi_get_bootarg_dt(key, value, "mmi,bootconfig", "\n");
-#else
-	return mmi_get_bootarg_dt(key, value, "bootargs", " ");
+	if (!mmi_get_bootarg_dt(key, value, "mmi,bootconfig", "\n"))
+		return 0;
 #endif
+/* With boot header v3 the bootloader only fills in bootargs */
+	return mmi_get_bootarg_dt(key, value, "bootargs", " ");
 }
 
 static void mmi_of_populate_setup(void)
