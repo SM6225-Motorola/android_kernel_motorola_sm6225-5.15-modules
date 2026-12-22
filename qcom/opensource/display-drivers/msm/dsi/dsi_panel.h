@@ -329,6 +329,21 @@ enum touch_state {
 	TOUCH_LOW_POWER_STATE,
 };
 
+/* Panel features set from sysfs, as in the 4.19 driver */
+enum dsi_panel_param_id {
+	DSI_PANEL_PARAM_HBM,
+	DSI_PANEL_PARAM_CABC,
+	DSI_PANEL_PARAM_MAX
+};
+
+#define DSI_PANEL_PARAM_STATES	3
+
+struct dsi_panel_param {
+	bool supported;
+	u32 value;
+	struct dsi_panel_cmd_set cmds[DSI_PANEL_PARAM_STATES];
+};
+
 struct dsi_panel {
 	const char *name;
 	const char *type;
@@ -400,6 +415,11 @@ struct dsi_panel {
 	enum dsi_panel_physical_type panel_type;
 
 	struct dsi_panel_ops panel_ops;
+
+	struct dsi_panel_param params[DSI_PANEL_PARAM_MAX];
+	/* Last level requested, restored when HBM is turned off */
+	u32 requested_bl_level;
+
 	bool esd_utag_enable;
 	u64 panel_id;
 	u64 panel_ver;
@@ -570,6 +590,8 @@ int dsi_panel_create_cmd_packets(const char *data, u32 length, u32 count,
 void dsi_panel_destroy_cmd_packets(struct dsi_panel_cmd_set *set);
 
 void dsi_panel_dealloc_cmd_packets(struct dsi_panel_cmd_set *set);
+int dsi_panel_set_param(struct dsi_panel *panel, enum dsi_panel_param_id id,
+		u32 value);
 
 bool dsi_panel_param_is_supported(u32 param_idx);
 
