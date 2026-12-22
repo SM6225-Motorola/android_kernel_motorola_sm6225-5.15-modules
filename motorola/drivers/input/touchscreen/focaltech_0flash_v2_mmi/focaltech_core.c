@@ -2213,7 +2213,6 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
             ts_data->notifier_cookie = cookie;
     }
 #elif defined(CONFIG_DRM_PANEL)
-#if defined(CONFIG_DRM_PANEL)
 #ifdef CONFIG_FOCALTECH_DRM_PANEL_EVENT_NOTIFICATIONS
 	fts_ts_register_for_panel_events(ts_data->dev->of_node, ts_data);
 #else
