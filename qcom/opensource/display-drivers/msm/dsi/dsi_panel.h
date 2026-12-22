@@ -87,6 +87,7 @@ enum dsi_backlight_type {
 	DSI_BACKLIGHT_DCS,
 	DSI_BACKLIGHT_DUMMY,
 	DSI_BACKLIGHT_EXTERNAL,
+	DSI_BACKLIGHT_I2C,
 	DSI_BACKLIGHT_UNKNOWN,
 	DSI_BACKLIGHT_MAX,
 };
@@ -185,6 +186,7 @@ struct dsi_backlight_config {
 	/* WLED params */
 	struct led_trigger *wled;
 	struct backlight_device *raw_bd;
+	struct backlight_device *i2c_bd;
 
 	/* DCS params */
 	bool lp_mode;
@@ -371,6 +373,10 @@ struct dsi_panel {
 	bool ulps_suspend_enabled;
 	bool allow_phy_power_off;
 	bool reset_gpio_always_on;
+	bool rst_pull_down_on;
+	bool disp_pre_reset;
+	bool tp_state_check_enable;
+	int tp_state;
 	atomic_t esd_recovery_pending;
 
 	bool is_twm_en;

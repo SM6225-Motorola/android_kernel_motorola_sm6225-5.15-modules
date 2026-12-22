@@ -57,6 +57,10 @@ EXPORT_SYMBOL_GPL(dsi_freq_head);
 #define MIN_PREFILL_LINES      40
 #define RSCC_MODE_THRESHOLD_TIME_US 40
 #define DCS_COMMAND_THRESHOLD_TIME_US 40
+
+int touch_set_state(int state, int panel_idx);
+int check_touch_state(int *state, int panel_idx);
+
 #define DSI_PANEL_UNKNOWN_PANEL_NAME	"unknown"
 #define DSI_PANEL_PANEL_DEFAULT_VER 	0xffffffffffffffff
 
@@ -501,9 +505,43 @@ static bool panel_power_is_alway_on(struct dsi_panel *panel)
 	return rc;
 }
 
+#define TOUCH_PANEL_MAX_IDX 1
+static int touch_state[TOUCH_PANEL_MAX_IDX];
+
+int touch_set_state(int state, int panel_idx)
+{
+	if (panel_idx < 0 || panel_idx >= TOUCH_PANEL_MAX_IDX)
+		return -EINVAL;
+
+	WRITE_ONCE(touch_state[panel_idx], state);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(touch_set_state);
+
+int check_touch_state(int *state, int panel_idx)
+{
+	if (panel_idx < 0 || panel_idx >= TOUCH_PANEL_MAX_IDX)
+		return -EINVAL;
+
+	*state = READ_ONCE(touch_state[panel_idx]);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(check_touch_state);
+
 static int dsi_panel_power_on(struct dsi_panel *panel)
 {
 	int rc = 0;
+
+	if (panel->tp_state_check_enable && panel->tp_state) {
+		panel->tp_state = 0;
+		goto reset;
+	}
+
+	if (panel->rst_pull_down_on &&
+			gpio_is_valid(panel->reset_config.reset_gpio)) {
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+		usleep_range(3000, 3000 + 100);
+	}
 
 	DSI_INFO("(%s)+\n", panel->name);
 
@@ -535,6 +573,7 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		goto  exit;
 	pr_info("[drm] dsi_panel_reset\n");
 
+reset:
 	rc = dsi_panel_reset(panel);
 	if (rc) {
 		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
@@ -544,6 +583,21 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 	goto exit;
 
 error_disable_gpio:
+
+	if (panel->tp_state_check_enable &&
+			!check_touch_state(&panel->tp_state, 0) &&
+			panel->tp_state) {
+		DSI_DEBUG("[%s] touch gesture active, keep power on\n",
+				panel->name);
+		return rc;
+	}
+
+	if (panel->disp_pre_reset && !panel->reset_gpio_always_on &&
+			gpio_is_valid(panel->reset_config.reset_gpio)) {
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+		usleep_range(3000, 3000 + 100);
+	}
+
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
 
@@ -922,6 +976,14 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	case DSI_BACKLIGHT_PWM:
 		rc = dsi_panel_update_pwm_backlight(panel, bl_lvl);
 		break;
+	case DSI_BACKLIGHT_I2C:
+		if (!bl->i2c_bd)
+			bl->i2c_bd = backlight_device_get_by_type(BACKLIGHT_PLATFORM);
+		if (bl->i2c_bd)
+			rc = backlight_device_set_brightness(bl->i2c_bd, bl_lvl);
+		else
+			pr_warn_ratelimited("dsi: i2c backlight not ready, lvl:%d\n", bl_lvl);
+		break;
 	default:
 		DSI_ERR("Backlight type(%d) not supported\n", bl->type);
 		rc = -ENOTSUPP;
@@ -942,6 +1004,11 @@ static u32 dsi_panel_get_brightness(struct dsi_backlight_config *bl)
 	case DSI_BACKLIGHT_WLED:
 		/* Try to query the backlight level from the backlight device */
 		if (bd->ops && bd->ops->get_brightness)
+			cur_bl_level = bd->ops->get_brightness(bd);
+		break;
+	case DSI_BACKLIGHT_I2C:
+		bd = bl->i2c_bd;
+		if (bd && bd->ops && bd->ops->get_brightness)
 			cur_bl_level = bd->ops->get_brightness(bd);
 		break;
 	case DSI_BACKLIGHT_DCS:
@@ -1322,6 +1389,7 @@ static int dsi_panel_bl_register(struct dsi_panel *panel)
 	case DSI_BACKLIGHT_DUMMY:
 		break;
 	case DSI_BACKLIGHT_EXTERNAL:
+	case DSI_BACKLIGHT_I2C:
 		break;
 	case DSI_BACKLIGHT_PWM:
 		rc = dsi_panel_pwm_register(panel);
@@ -1352,6 +1420,9 @@ static int dsi_panel_bl_unregister(struct dsi_panel *panel)
 	case DSI_BACKLIGHT_DUMMY:
 		break;
 	case DSI_BACKLIGHT_EXTERNAL:
+		break;
+	case DSI_BACKLIGHT_I2C:
+		bl->i2c_bd = NULL;
 		break;
 	case DSI_BACKLIGHT_PWM:
 		break;
@@ -2873,6 +2944,15 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 	panel->reset_gpio_always_on = utils->read_bool(utils->data,
 			"qcom,platform-reset-gpio-always-on");
 
+	panel->rst_pull_down_on = utils->read_bool(utils->data,
+			"qcom,mdss-panel-on-rst-pull-down");
+
+	panel->disp_pre_reset = utils->read_bool(utils->data,
+			"qcom,disp_pre_reset");
+
+	panel->tp_state_check_enable = utils->read_bool(utils->data,
+			"qcom,tp_state_check_enable");
+
 	panel->skip_panel_off = utils->read_bool(utils->data,
 			"qcom,skip-panel-power-off");
 
@@ -3179,6 +3259,8 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 		panel->bl_config.type = DSI_BACKLIGHT_DUMMY;
 	} else if (!strcmp(bl_type, "bl_ctrl_external")) {
 		panel->bl_config.type = DSI_BACKLIGHT_EXTERNAL;
+	} else if (!strcmp(bl_type, "bl_ctrl_i2c")) {
+		panel->bl_config.type = DSI_BACKLIGHT_I2C;
 	} else {
 		DSI_DEBUG("[%s] bl-pmic-control-type unknown-%s\n",
 			 panel->name, bl_type);
