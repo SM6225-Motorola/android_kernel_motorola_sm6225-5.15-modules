@@ -25,7 +25,7 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/ctype.h>
-#include <linux/dma-contiguous.h>
+#include <linux/dma-map-ops.h>
 #include <linux/dma-mapping.h>
 #include <linux/cma.h>
 #include <soc/qcom/memory_dump.h>
