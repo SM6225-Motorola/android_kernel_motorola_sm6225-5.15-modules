@@ -606,6 +606,34 @@ static inline void *kgsl_gpuaddr_to_vaddr(struct kgsl_memdesc *memdesc,
 	return hostptr != NULL ? hostptr + (gpuaddr - memdesc->gpuaddr) : NULL;
 }
 
+/**
+ * kgsl_copy_from_user - Copy a structure whose size is declared by userspace
+ * @dest: Kernel structure to fill
+ * @src: User pointer
+ * @ksize: Size of the kernel structure
+ * @usize: Size declared by userspace
+ *
+ * The msm-4.19 libgsl declares the size of the whole list, not the size of one
+ * element, in the cmdsize, objsize and syncsize members of struct
+ * kgsl_gpu_command. copy_struct_from_user() rejects that as soon as a list has
+ * two elements, because the bytes past the first one are not zero. Keep the
+ * msm-4.19 behavior: copy the common part and ignore the rest.
+ *
+ * Return: 0 on success, -EINVAL if @usize is zero or -EFAULT on a bad pointer
+ */
+static inline int kgsl_copy_from_user(void *dest, const void __user *src,
+		size_t ksize, size_t usize)
+{
+	size_t copy = min(ksize, usize);
+
+	if (copy == 0)
+		return -EINVAL;
+
+	memset(dest, 0, ksize);
+
+	return copy_from_user(dest, src, copy) ? -EFAULT : 0;
+}
+
 static inline int timestamp_cmp(unsigned int a, unsigned int b)
 {
 	/* check for equal */

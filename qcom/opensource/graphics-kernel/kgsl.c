@@ -2664,9 +2664,10 @@ static long gpuobj_free_on_timestamp(struct kgsl_device_private *dev_priv,
 	struct kgsl_context *context;
 	long ret;
 
-	if (copy_struct_from_user(&event, sizeof(event),
-		u64_to_user_ptr(param->priv), param->len))
-		return -EFAULT;
+	ret = kgsl_copy_from_user(&event, u64_to_user_ptr(param->priv),
+		sizeof(event), param->len);
+	if (ret)
+		return ret;
 
 	if (event.context_id == 0)
 		return -EINVAL;
@@ -2702,14 +2703,16 @@ static long gpuobj_free_on_fence(struct kgsl_device_private *dev_priv,
 {
 	struct kgsl_sync_fence_cb *handle;
 	struct kgsl_gpu_event_fence event;
+	int ret;
 
 	if (!kgsl_mem_entry_set_pend(entry))
 		return -EBUSY;
 
-	if (copy_struct_from_user(&event, sizeof(event),
-		u64_to_user_ptr(param->priv), param->len)) {
+	ret = kgsl_copy_from_user(&event, u64_to_user_ptr(param->priv),
+		sizeof(event), param->len);
+	if (ret) {
 		kgsl_mem_entry_unset_pend(entry);
-		return -EFAULT;
+		return ret;
 	}
 
 	if (event.fd < 0) {
@@ -3012,9 +3015,10 @@ static long _gpuobj_map_dma_buf(struct kgsl_device *device,
 		entry->memdesc.priv |= KGSL_MEMDESC_SECURE;
 	}
 
-	if (copy_struct_from_user(&buf, sizeof(buf),
-		u64_to_user_ptr(param->priv), param->priv_len))
-		return -EFAULT;
+	ret = kgsl_copy_from_user(&buf, u64_to_user_ptr(param->priv),
+		sizeof(buf), param->priv_len);
+	if (ret)
+		return ret;
 
 	if (buf.fd < 0)
 		return -EINVAL;
@@ -3723,7 +3727,7 @@ long kgsl_ioctl_gpuobj_sync(struct kgsl_device_private *dev_priv,
 	ptr = u64_to_user_ptr(param->objs);
 
 	for (i = 0; i < param->count; i++) {
-		ret = copy_struct_from_user(&objs[i], sizeof(*objs), ptr,
+		ret = kgsl_copy_from_user(&objs[i], ptr, sizeof(*objs),
 			param->obj_len);
 		if (ret)
 			goto out;
