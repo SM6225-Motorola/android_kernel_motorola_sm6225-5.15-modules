@@ -375,8 +375,6 @@ struct dsi_panel {
 	bool reset_gpio_always_on;
 	bool rst_pull_down_on;
 	bool disp_pre_reset;
-	bool tp_state_check_enable;
-	int tp_state;
 	atomic_t esd_recovery_pending;
 
 	bool is_twm_en;

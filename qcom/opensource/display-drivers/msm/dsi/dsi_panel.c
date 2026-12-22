@@ -57,10 +57,6 @@ EXPORT_SYMBOL_GPL(dsi_freq_head);
 #define MIN_PREFILL_LINES      40
 #define RSCC_MODE_THRESHOLD_TIME_US 40
 #define DCS_COMMAND_THRESHOLD_TIME_US 40
-
-int touch_set_state(int state, int panel_idx);
-int check_touch_state(int *state, int panel_idx);
-
 #define DSI_PANEL_UNKNOWN_PANEL_NAME	"unknown"
 #define DSI_PANEL_PANEL_DEFAULT_VER 	0xffffffffffffffff
 
@@ -505,37 +501,9 @@ static bool panel_power_is_alway_on(struct dsi_panel *panel)
 	return rc;
 }
 
-#define TOUCH_PANEL_MAX_IDX 1
-static int touch_state[TOUCH_PANEL_MAX_IDX];
-
-int touch_set_state(int state, int panel_idx)
-{
-	if (panel_idx < 0 || panel_idx >= TOUCH_PANEL_MAX_IDX)
-		return -EINVAL;
-
-	WRITE_ONCE(touch_state[panel_idx], state);
-	return 0;
-}
-EXPORT_SYMBOL_GPL(touch_set_state);
-
-int check_touch_state(int *state, int panel_idx)
-{
-	if (panel_idx < 0 || panel_idx >= TOUCH_PANEL_MAX_IDX)
-		return -EINVAL;
-
-	*state = READ_ONCE(touch_state[panel_idx]);
-	return 0;
-}
-EXPORT_SYMBOL_GPL(check_touch_state);
-
 static int dsi_panel_power_on(struct dsi_panel *panel)
 {
 	int rc = 0;
-
-	if (panel->tp_state_check_enable && panel->tp_state) {
-		panel->tp_state = 0;
-		goto reset;
-	}
 
 	if (panel->rst_pull_down_on &&
 			gpio_is_valid(panel->reset_config.reset_gpio)) {
@@ -573,7 +541,6 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		goto  exit;
 	pr_info("[drm] dsi_panel_reset\n");
 
-reset:
 	rc = dsi_panel_reset(panel);
 	if (rc) {
 		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
@@ -583,20 +550,6 @@ reset:
 	goto exit;
 
 error_disable_gpio:
-
-	if (panel->tp_state_check_enable &&
-			!check_touch_state(&panel->tp_state, 0) &&
-			panel->tp_state) {
-		DSI_DEBUG("[%s] touch gesture active, keep power on\n",
-				panel->name);
-		return rc;
-	}
-
-	if (panel->disp_pre_reset && !panel->reset_gpio_always_on &&
-			gpio_is_valid(panel->reset_config.reset_gpio)) {
-		gpio_set_value(panel->reset_config.reset_gpio, 0);
-		usleep_range(3000, 3000 + 100);
-	}
 
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
@@ -629,6 +582,12 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 			pr_info("%s: (%s)+power is alway on \n", __func__, panel->name);
 			goto exit;
 		}
+	}
+
+	if (panel->disp_pre_reset && !panel->reset_gpio_always_on &&
+			gpio_is_valid(panel->reset_config.reset_gpio)) {
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+		usleep_range(3000, 3000 + 100);
 	}
 
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
@@ -2949,9 +2908,6 @@ static int dsi_panel_parse_misc_features(struct dsi_panel *panel)
 
 	panel->disp_pre_reset = utils->read_bool(utils->data,
 			"qcom,disp_pre_reset");
-
-	panel->tp_state_check_enable = utils->read_bool(utils->data,
-			"qcom,tp_state_check_enable");
 
 	panel->skip_panel_off = utils->read_bool(utils->data,
 			"qcom,skip-panel-power-off");
