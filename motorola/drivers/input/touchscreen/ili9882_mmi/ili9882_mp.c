@@ -3082,7 +3082,9 @@ static int mp_show_result(bool lcm_on)
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 	mm_segment_t fs;
 #endif
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0))
 	loff_t pos;
+#endif
 
 	csv = vmalloc(CSV_FILE_SIZE);
 	if (ERR_ALLOC_MEM(csv)) {
@@ -3326,7 +3328,9 @@ static int mp_show_result(bool lcm_on)
 		goto fail_open;
 	}
 
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0))
 	pos = 0;
+#endif
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 	fs = get_fs();
 	set_fs(KERNEL_DS);
