@@ -3,7 +3,7 @@
 
 #include "../cam_sensor_utils/cam_sensor_cmn_header.h"
 
-#define PM6125_FLASH_PRINT pr_info //printk
+#define PM6125_FLASH_PRINT pr_debug
 
 /* DTS state */
 typedef enum {
