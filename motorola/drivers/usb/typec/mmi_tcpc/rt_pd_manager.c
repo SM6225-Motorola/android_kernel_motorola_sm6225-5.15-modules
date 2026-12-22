@@ -31,7 +31,7 @@
 #endif
 #define RT_PD_MANAGER_VERSION	"0.0.8_G"
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5,15,0)
-#define PROBE_CNT_MAX			15
+#define PROBE_CNT_MAX			200 /* Every module loaded from the ramdisk retries deferred probes */
 #else
 #define PROBE_CNT_MAX			3
 #endif
