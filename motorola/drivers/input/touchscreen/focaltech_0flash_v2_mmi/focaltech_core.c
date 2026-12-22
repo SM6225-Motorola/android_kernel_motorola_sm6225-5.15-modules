@@ -61,13 +61,20 @@ extern int fts_mmi_dev_register(struct fts_ts_data *ts_data);
 extern void fts_mmi_dev_unregister(struct fts_ts_data *ts_data);
 #endif
 
-#ifdef FOCALTECH_CONFIG_PANEL_NOTIFICATIONS
-#define register_panel_notifier panel_register_notifier
-#define unregister_panel_notifier panel_unregister_notifier
+#if defined(CONFIG_DRM_PANEL) && IS_ENABLED(CONFIG_QCOM_PANEL_EVENT_NOTIFIER)
+#define FTS_DRM_PANEL_EVENT_NOTIFICATIONS
+#include <linux/soc/qcom/panel_event_notifier.h>
+#endif
+
+#if defined(FOCALTECH_CONFIG_PANEL_NOTIFICATIONS) && !defined(FTS_SET_TOUCH_STATE)
 enum touch_state {
 	TOUCH_DEEP_SLEEP_STATE = 0,
 	TOUCH_LOW_POWER_STATE,
 };
+#endif
+#ifdef FOCALTECH_CONFIG_PANEL_NOTIFICATIONS
+#define register_panel_notifier panel_register_notifier
+#define unregister_panel_notifier panel_unregister_notifier
 #endif
 
 /*****************************************************************************
@@ -1754,6 +1761,31 @@ static void fts_ts_panel_notifier_callback(enum panel_event_notifier_tag tag,
 	}
 }
 #else
+#ifdef FTS_DRM_PANEL_EVENT_NOTIFICATIONS
+static void fts_panel_event_callback(enum panel_event_notifier_tag tag,
+        struct panel_event_notification *notification, void *client_data)
+{
+    struct fts_ts_data *ts_data = client_data;
+
+    if (!notification || !ts_data)
+        return;
+
+    switch (notification->notif_type) {
+    case DRM_PANEL_EVENT_UNBLANK:
+        if (!notification->notif_data.early_trigger)
+            queue_work(ts_data->ts_workqueue, &ts_data->resume_work);
+        break;
+    case DRM_PANEL_EVENT_BLANK:
+        if (notification->notif_data.early_trigger) {
+            cancel_work_sync(&ts_data->resume_work);
+            fts_ts_suspend(ts_data->dev);
+        }
+        break;
+    default:
+        break;
+    }
+}
+#else
 static int drm_notifier_callback(struct notifier_block *self,
                                  unsigned long event, void *data)
 {
@@ -1799,7 +1831,7 @@ static int drm_notifier_callback(struct notifier_block *self,
     return 0;
 }
 #endif
-
+#endif
 #else
 #ifndef FOCALTECH_CONFIG_PANEL_NOTIFICATIONS
 static int drm_notifier_callback(struct notifier_block *self,
@@ -2165,9 +2197,22 @@ static int fts_ts_probe_entry(struct fts_ts_data *ts_data)
 
 #ifndef CONFIG_INPUT_TOUCHSCREEN_MMI
 #if defined(CONFIG_DRM)
-#ifndef CONFIG_FOCALTECH_DRM_PANEL_EVENT_NOTIFICATIONS
+#ifndef FTS_DRM_PANEL_EVENT_NOTIFICATIONS
 	ts_data->fb_notif.notifier_call = drm_notifier_callback;
 #endif
+#if defined(FTS_DRM_PANEL_EVENT_NOTIFICATIONS)
+    if (active_panel) {
+        void *cookie = panel_event_notifier_register(
+                           PANEL_EVENT_NOTIFICATION_PRIMARY,
+                           PANEL_EVENT_NOTIFIER_CLIENT_PRIMARY_TOUCH,
+                           active_panel, fts_panel_event_callback, ts_data);
+
+        if (IS_ERR_OR_NULL(cookie))
+            FTS_ERROR("Failed to register for panel events");
+        else
+            ts_data->notifier_cookie = cookie;
+    }
+#elif defined(CONFIG_DRM_PANEL)
 #if defined(CONFIG_DRM_PANEL)
 #ifdef CONFIG_FOCALTECH_DRM_PANEL_EVENT_NOTIFICATIONS
 	fts_ts_register_for_panel_events(ts_data->dev->of_node, ts_data);
@@ -2303,12 +2348,19 @@ static int fts_ts_remove_entry(struct fts_ts_data *ts_data)
     input_unregister_device(ts_data->pen_dev);
 #endif
 
+#if defined(FTS_DRM_PANEL_EVENT_NOTIFICATIONS)
+    if (ts_data->notifier_cookie)
+        panel_event_notifier_unregister(ts_data->notifier_cookie);
+#endif
+
     if (ts_data->ts_workqueue)
         destroy_workqueue(ts_data->ts_workqueue);
 
 #ifndef CONFIG_INPUT_TOUCHSCREEN_MMI
 #if defined(CONFIG_DRM)
-#if defined(CONFIG_DRM_PANEL)
+#if defined(FTS_DRM_PANEL_EVENT_NOTIFICATIONS)
+    /* already unregistered, before the workqueue it uses */
+#elif defined(CONFIG_DRM_PANEL)
 #ifdef CONFIG_FOCALTECH_DRM_PANEL_EVENT_NOTIFICATIONS
     if (active_panel && ts_data->notifier_cookie)
 		panel_event_notifier_unregister(ts_data->notifier_cookie);
@@ -2390,7 +2442,9 @@ static int fts_ts_suspend(struct device *dev)
         ts_data->wakeable = true;
         mutex_unlock(&ts_data->state_mutex);
         FTS_INFO("tap gesture suspend\n");
+#ifdef FTS_SET_TOUCH_STATE
         touch_set_state(TOUCH_LOW_POWER_STATE, TOUCH_PANEL_IDX_PRIMARY);
+#endif
 #else
     if (fts_gesture_suspend(ts_data) == 0) {
 #endif
@@ -2405,7 +2459,7 @@ static int fts_ts_suspend(struct device *dev)
     if (ret < 0)
         FTS_ERROR("set TP to sleep mode fail, ret=%d", ret);
 
-#ifdef FOCALTECH_SENSOR_EN
+#if defined(FOCALTECH_SENSOR_EN) && defined(FTS_SET_TOUCH_STATE)
     touch_set_state(TOUCH_DEEP_SLEEP_STATE, TOUCH_PANEL_IDX_PRIMARY);
 #endif
 

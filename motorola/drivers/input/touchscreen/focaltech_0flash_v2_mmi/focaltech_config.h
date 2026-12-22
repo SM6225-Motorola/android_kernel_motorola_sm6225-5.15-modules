@@ -278,11 +278,7 @@
 #define FTS_MULTI_FW_NUM                        3
 #endif
 
-#if defined(CONFIG_INPUT_FOCALTECH_0FLASH_MMI_IC_NAME_FT8725)
 #define FTS_AUTO_UPGRADE_EN                     1
-#else
-#define FTS_AUTO_UPGRADE_EN                     0
-#endif
 /*
  * auto upgrade for lcd cfg
  */

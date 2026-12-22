@@ -46,6 +46,8 @@
 #define FTS_FW_NAME_PREX_WITH_REQUEST               ""
 #endif
 
+#define FTS_FW_REQUEST_RETRIES                      60
+#define FTS_FW_REQUEST_DELAY_MS                     500
 #define FTS_READ_BOOT_ID_TIMEOUT                    3
 #define FTS_FLASH_PACKET_LENGTH_SPI_LOW             (4 * 1024 - 4)
 #define FTS_FLASH_PACKET_LENGTH_SPI                 (32 * 1024 - 16)
@@ -740,7 +742,6 @@ static int fts_read_file_default(char *file_name, u8 **file_buf)
     char file_path[FILE_NAME_LENGTH] = { 0 };
     struct file *filp = NULL;
     struct inode *inode;
-    mm_segment_t old_fs;
     loff_t pos;
     loff_t file_len = 0;
 
@@ -770,8 +771,6 @@ static int fts_read_file_default(char *file_name, u8 **file_buf)
         filp_close(filp, NULL);
         return -ENOMEM;
     }
-    old_fs = get_fs();
-    set_fs(KERNEL_DS);
     pos = 0;
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
     ret = vfs_read(filp, *file_buf, file_len, &pos);
@@ -782,7 +781,6 @@ static int fts_read_file_default(char *file_name, u8 **file_buf)
         FTS_ERROR("read file fail");
     FTS_INFO("file len:%d read len:%d pos:%d", (u32)file_len, ret, (u32)pos);
     filp_close(filp, NULL);
-    set_fs(old_fs);
 
     return ret;
 }
@@ -962,7 +960,7 @@ static int fts_fw_resume(bool need_reset, enum FW_TYPE fw_type)
 
     if (FTS_FW_REQUEST_SUPPORT) {
         snprintf(fwname, FILE_NAME_LENGTH, "%s%s.bin", \
-                 FTS_FW_NAME_PREX_WITH_REQUEST, upg->module_info->vendor_name);
+                 FTS_FW_NAME_PREX_WITH_REQUEST, upg->ts_data->panel_supplier);
         ret = request_firmware(&fw, fwname, upg->ts_data->dev);
         if (ret == 0) {
             FTS_INFO("firmware(%s) request successfully", fwname);
@@ -1379,6 +1377,7 @@ static int fts_get_fw_file_via_request_firmware(struct fts_upgrade *upg)
     const struct firmware *fw = NULL;
     u8 *tmpbuf = NULL;
     char fwname[FILE_NAME_LENGTH] = { 0 };
+    int retries = FTS_FW_REQUEST_RETRIES;
 
 #if !FTS_AUTO_UPGRADE_EN
     if (fts_data->panel_supplier) {
@@ -1391,9 +1390,15 @@ static int fts_get_fw_file_via_request_firmware(struct fts_upgrade *upg)
 #endif
         snprintf(fwname, FILE_NAME_LENGTH, "%s%s.bin", \
              FTS_FW_NAME_PREX_WITH_REQUEST, \
-             upg->module_info->vendor_name);
+             upg->ts_data->panel_supplier);
 
-    ret = request_firmware(&fw, fwname, upg->ts_data->dev);
+    /* /vendor may not be mounted yet if the driver loads from the ramdisk */
+    do {
+        ret = firmware_request_nowarn(&fw, fwname, upg->ts_data->dev);
+        if (ret != -ENOENT || !retries--)
+            break;
+        msleep(FTS_FW_REQUEST_DELAY_MS);
+    } while (1);
     if (0 == ret) {
         FTS_INFO("firmware(%s) request successfully", fwname);
         tmpbuf = vmalloc(fw->size);
