@@ -17,7 +17,6 @@
 #include <linux/gpio.h>
 #include <media/v4l2-dev.h>
 #include <media/v4l2-ioctl.h>
-#include <media/msmb_camera.h>
 #include <cam_subdev.h>
 #include <cam_sensor_cmn_header.h>
 #include <linux/regulator/consumer.h>
@@ -314,7 +313,6 @@ static int cam_select_actuator_by_device_name(char *str)
 	}
 	return 1;
 }
-__setup("androidboot.device=", cam_select_actuator_by_device_name);
 
 /*=================ACTUATOR RUNTIME====================*/
 #define VIBRATING_MAX_INTERVAL 2000//ms
@@ -398,8 +396,9 @@ static int mot_actuator_init_runtime(void)
 			char *reg_name = mot_dev_list[mot_device_index].actuator_info[i].regulator_list[regIdx];
 			if (reg_name[0] != '\0' && mot_actuator_runtime[i].regulators[regIdx] == NULL) {
 				mot_actuator_runtime[i].regulators[regIdx] = regulator_get(&mot_actuator_fctrl.v4l2_dev_str.pdev->dev, reg_name);
-				if (mot_actuator_runtime[i].regulators[regIdx] == NULL) {
-					CAM_DBG(CAM_ACTUATOR, "REGULATOR NO. %d of actuator %d IS NULL!", regIdx, i);
+				if (IS_ERR_OR_NULL(mot_actuator_runtime[i].regulators[regIdx])) {
+					mot_actuator_runtime[i].regulators[regIdx] = NULL;
+					CAM_ERR(CAM_ACTUATOR, "no regulator %s for actuator %d", reg_name, i);
 				} else {
 					CAM_DBG(CAM_ACTUATOR, "REGULATOR GET SUCCESS:%p", mot_actuator_runtime[i].regulators[regIdx]);
 					regulator_set_voltage(mot_actuator_runtime[i].regulators[regIdx],
@@ -1159,16 +1158,16 @@ static int mot_actuator_init_subdev(struct mot_actuator_ctrl_t *f_ctrl)
 	return rc;
 }
 
-static int __init mot_actuator_init(void)
+int mot_actuator_init_module(void)
 {
-	pr_debug("%s\n", __func__);
+	cam_select_actuator_by_device_name("devon");
 
 	mot_actuator_init_subdev(&mot_actuator_fctrl);
 
 	return 0;
 }
 
-static void __exit mot_actuator_exit(void)
+void mot_actuator_exit_module(void)
 {
 	pr_debug("%s\n", __func__);
 
@@ -1183,7 +1182,3 @@ static void __exit mot_actuator_exit(void)
 	wakeup_source_remove(&mot_actuator_fctrl.actuator_wakelock);
 }
 
-module_init(mot_actuator_init);
-module_exit(mot_actuator_exit);
-MODULE_DESCRIPTION("MOT ACTUATOR");
-MODULE_LICENSE("GPL v2");

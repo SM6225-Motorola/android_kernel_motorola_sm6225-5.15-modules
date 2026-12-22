@@ -7,7 +7,7 @@
 #define _CAM_FLASH_CORE_H_
 
 #ifdef CONFIG_DEVON_CAMERA_FLASH
-#define DEVON_CAMERA_PWM_GPIO 1165
+extern int pm6125_flash_pwm_gpio; /* Now use GPIO */
 #endif
 
 #ifdef CONFIG_FOGONA_CAMERA_FLASH

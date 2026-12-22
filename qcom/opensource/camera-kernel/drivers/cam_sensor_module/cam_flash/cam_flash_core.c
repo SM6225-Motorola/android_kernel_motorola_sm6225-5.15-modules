@@ -505,11 +505,13 @@ static int cam_flash_low(
 
 	cam_res_mgr_gpio_set_value(soc_private->flash_gpio_enable, 0);
 #ifdef CONFIG_DEVON_CAMERA_FLASH
-	cam_res_mgr_gpio_request(soc_info.dev, DEVON_CAMERA_PWM_GPIO, 0, "torch_enable");
-	cam_res_mgr_gpio_set_value(DEVON_CAMERA_PWM_GPIO, 1);
-	usleep_range(5000,6000);
-	cam_res_mgr_gpio_set_value(DEVON_CAMERA_PWM_GPIO, 0);
-	cam_res_mgr_gpio_free(soc_info.dev, DEVON_CAMERA_PWM_GPIO);
+	if (gpio_is_valid(pm6125_flash_pwm_gpio) &&
+	    !cam_res_mgr_gpio_request(soc_info.dev, pm6125_flash_pwm_gpio, 0, "torch_enable")) {
+		cam_res_mgr_gpio_set_value(pm6125_flash_pwm_gpio, 1);
+		usleep_range(5000, 6000);
+		cam_res_mgr_gpio_set_value(pm6125_flash_pwm_gpio, 0);
+		cam_res_mgr_gpio_free(soc_info.dev, pm6125_flash_pwm_gpio);
+	}
 #elif defined(CONFIG_FOGONA_CAMERA_FLASH)
 	cam_res_mgr_gpio_request(soc_info.dev, FOGONA_CAMERA_PWM_GPIO, 0, "torch_enable");
 	cam_res_mgr_gpio_set_value(FOGONA_CAMERA_PWM_GPIO, 1);

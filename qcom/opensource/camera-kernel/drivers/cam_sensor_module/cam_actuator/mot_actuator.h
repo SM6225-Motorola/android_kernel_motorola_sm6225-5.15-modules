@@ -29,4 +29,7 @@
 	_IOWR('X', BASE_VIDIOC_PRIVATE + 54, int)
 #define MOT_ACTUATOR_EXIT32 \
 	_IOWR('X', BASE_VIDIOC_PRIVATE + 54, int)
+
+int mot_actuator_init_module(void);
+void mot_actuator_exit_module(void);
 #endif /*__CAM_ACTUATOR_STANDALONE_H__*/

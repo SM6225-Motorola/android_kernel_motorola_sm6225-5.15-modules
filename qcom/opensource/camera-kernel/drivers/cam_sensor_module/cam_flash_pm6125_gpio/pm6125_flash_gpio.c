@@ -21,6 +21,7 @@
 #include <linux/slab.h>
 #include <media/rc-core.h>
 #include <linux/platform_device.h>
+#include <linux/of_gpio.h>
 #include "pm6125_flash_gpio.h"
 
 #ifdef CONFIG_CAMERA_FLASH_PWM
@@ -37,6 +38,9 @@
  *****************************************************************************/
 
 struct pwm_device *pwm;
+#ifdef CONFIG_DEVON_CAMERA_FLASH
+int pm6125_flash_pwm_gpio = -EINVAL;
+#endif
 #ifdef CONFIG_CAMERA_FLASH_PWM
 static unsigned int flashlight_enable = CAMERA_SENSOR_FLASH_STATUS_OFF;
 static unsigned int flashlight_brightness = 0;
@@ -280,6 +284,13 @@ static int pm6125_flash_pwm_probe(struct platform_device *pdev)
 	pwm = devm_pwm_get(&pdev->dev, NULL);
 	if (IS_ERR(pwm))
 		return PTR_ERR(pwm);
+#ifdef CONFIG_DEVON_CAMERA_FLASH
+	pm6125_flash_pwm_gpio = of_get_named_gpio(pdev->dev.of_node,
+						  "moto,flash-pwm-gpio", 0);
+	if (!gpio_is_valid(pm6125_flash_pwm_gpio))
+		dev_warn(&pdev->dev, "no flash PWM gpio: %d\n",
+			 pm6125_flash_pwm_gpio);
+#endif
 	return rc;
 }
 

@@ -389,12 +389,14 @@ int32_t cam_sensor_update_slave_info(struct cam_cmd_probe *probe_info,
 	s_ctrl->sensor_probe_addr_type =  probe_info->addr_type;
 	s_ctrl->sensor_probe_data_type =  probe_info->data_type;
 
+#ifndef CONFIG_CAM_LEGACY_PROBE_UAPI
 	s_ctrl->probe_sub_device       =  probe_info->probe_sub_device;
 	s_ctrl->sub_device_addr        =  probe_info->sub_device_addr;
 	s_ctrl->sub_device_data_type   =  probe_info->sub_device_data_type;
 	s_ctrl->sub_device_addr_type   =  probe_info->sub_device_addr_type;
 	s_ctrl->sub_device_id_addr     =  probe_info->sub_device_id_addr;
 	s_ctrl->expected_sub_device_id =  probe_info->expected_sub_device_id;
+#endif
 
 	CAM_DBG(CAM_SENSOR,
 		"Sensor Addr: 0x%x sensor_id: 0x%x sensor_mask: 0x%x sensor_pipeline_delay:0x%x",

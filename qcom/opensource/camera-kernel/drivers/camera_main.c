@@ -27,6 +27,9 @@
 #ifdef CONFIG_CAMERA_FLASH_PWM
 #include "pm6125_flash_gpio.h"
 #endif
+#ifdef CONFIG_AF_NOISE_ELIMINATION
+#include "mot_actuator.h"
+#endif
 #ifdef CONFIG_CCI_DEBUG_INTF
 #include "cci_intf.h"
 #endif
@@ -98,6 +101,9 @@ static const struct camera_submodule_component camera_sensor[] = {
 	{&cam_cci_init_module, &cam_cci_exit_module},
 	{&cam_csiphy_init_module, &cam_csiphy_exit_module},
 	{&cam_actuator_driver_init, &cam_actuator_driver_exit},
+#ifdef CONFIG_AF_NOISE_ELIMINATION
+	{&mot_actuator_init_module, &mot_actuator_exit_module},
+#endif
 	{&cam_sensor_driver_init, &cam_sensor_driver_exit},
 	{&cam_eeprom_driver_init, &cam_eeprom_driver_exit},
 	{&cam_ois_driver_init, &cam_ois_driver_exit},

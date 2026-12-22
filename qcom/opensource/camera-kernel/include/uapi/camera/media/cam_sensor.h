@@ -166,12 +166,14 @@ struct cam_cmd_probe {
 	uint32_t    data_mask;
 	uint16_t    camera_id;
 	uint16_t    reserved;
+#ifndef CONFIG_CAM_LEGACY_PROBE_UAPI
 	uint8_t     probe_sub_device;
 	uint32_t    sub_device_addr;
 	uint8_t     sub_device_data_type;
 	uint8_t     sub_device_addr_type;
 	uint32_t    sub_device_id_addr;
 	uint32_t    expected_sub_device_id;
+#endif
 } __attribute__((packed));
 
 /**
