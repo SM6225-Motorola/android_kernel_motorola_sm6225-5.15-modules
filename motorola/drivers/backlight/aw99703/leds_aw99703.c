@@ -763,6 +763,9 @@ static int aw99703_probe(struct i2c_client *client,
 	props.max_brightness = MAX_BRIGHTNESS;
 	bl_dev = backlight_device_register(AW99703_NAME, &client->dev,
 					drvdata, &aw99703_bl_ops, &props);
+	if (IS_ERR(bl_dev))
+		dev_err(&client->dev, "backlight register failed: %ld\n",
+			PTR_ERR(bl_dev));
 #endif
 
 	g_aw99703_data = drvdata;
