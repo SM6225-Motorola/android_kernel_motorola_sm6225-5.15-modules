@@ -220,6 +220,7 @@ struct aw9610x {
 	bool ps_is_present;
 
 	struct delayed_work cfg_work;
+	uint32_t cfg_retry;
 	struct i2c_client *i2c;
 	struct device *dev;
 	struct delayed_work dworker; /* work struct for worker function */

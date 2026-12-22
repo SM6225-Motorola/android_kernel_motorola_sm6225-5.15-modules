@@ -691,6 +691,9 @@ static int32_t aw9610x_para_loaded(struct aw9610x *aw9610x)
 	return 0;
 }
 
+#define AW_CFG_MAX_RETRY	60
+#define AW_CFG_RETRY_MS		1000
+
 static void
 aw9610x_cfg_all_loaded(const struct firmware *cont, void *context)
 {
@@ -701,8 +704,14 @@ aw9610x_cfg_all_loaded(const struct firmware *cont, void *context)
 	LOG_DBG("enter");
 
 	if (!cont) {
+		/* /vendor may not be mounted yet when loaded from the ramdisk */
+		if (aw9610x->cfg_retry < AW_CFG_MAX_RETRY) {
+			aw9610x->cfg_retry++;
+			schedule_delayed_work(&aw9610x->cfg_work,
+					msecs_to_jiffies(AW_CFG_RETRY_MS));
+			return;
+		}
 		LOG_ERR("%s request failed", aw9610x->cfg_name);
-		release_firmware(cont);
 		return;
 	} else {
 		LOG_INFO("%s request successfully", aw9610x->cfg_name);
@@ -2267,6 +2276,8 @@ static int32_t aw9610x_i2c_remove(struct i2c_client *i2c)
 	struct aw9610x *aw9610x = i2c_get_clientdata(i2c);
 	uint32_t i = 0;
 	uint32_t j = aw9610x->sar_num;
+
+	cancel_delayed_work_sync(&aw9610x->cfg_work);
 
 	if (aw9610x->pwr_by_gpio){
 		gpio_free(aw9610x->vcc_3v0_Pin);
