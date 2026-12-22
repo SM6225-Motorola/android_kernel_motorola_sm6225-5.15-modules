@@ -6848,76 +6848,6 @@ int moto_panel_sysfs_add(struct dsi_display *display)
 	return ret;
 }
 
-struct dsi_display_param_attr {
-	struct device_attribute attr;
-	enum dsi_panel_param_id id;
-};
-
-static ssize_t dsi_display_param_show(struct device *dev,
-		struct device_attribute *attr, char *buf)
-{
-	struct dsi_display *display = dev_get_drvdata(dev);
-	enum dsi_panel_param_id id =
-		container_of(attr, struct dsi_display_param_attr, attr)->id;
-
-	if (!display || !display->panel)
-		return -ENODEV;
-
-	return sysfs_emit(buf, "%u\n", display->panel->params[id].value);
-}
-
-static ssize_t dsi_display_param_store(struct device *dev,
-		struct device_attribute *attr, const char *buf, size_t count)
-{
-	struct dsi_display *display = dev_get_drvdata(dev);
-	enum dsi_panel_param_id id =
-		container_of(attr, struct dsi_display_param_attr, attr)->id;
-	u32 value;
-	int rc;
-
-	if (!display || !display->panel)
-		return -ENODEV;
-
-	rc = kstrtou32(buf, 0, &value);
-	if (rc)
-		return rc;
-
-	mutex_lock(&display->display_lock);
-	rc = dsi_panel_set_param(display->panel, id, value);
-	mutex_unlock(&display->display_lock);
-
-	return rc ? rc : count;
-}
-
-static struct dsi_display_param_attr dsi_display_param_attrs[] = {
-	{ __ATTR(hbm, 0660, dsi_display_param_show, dsi_display_param_store),
-		DSI_PANEL_PARAM_HBM },
-	{ __ATTR(cabc, 0660, dsi_display_param_show, dsi_display_param_store),
-		DSI_PANEL_PARAM_CABC },
-};
-
-static void dsi_display_create_param_files(struct dsi_display *display)
-{
-	struct device *dev = &display->pdev->dev;
-	int i;
-
-	for (i = 0; i < ARRAY_SIZE(dsi_display_param_attrs); i++) {
-		struct dsi_display_param_attr *a = &dsi_display_param_attrs[i];
-
-		if (display->panel && display->panel->params[a->id].supported &&
-		    device_create_file(dev, &a->attr))
-			DSI_ERR("failed to create %s\n", a->attr.attr.name);
-	}
-}
-
-static void dsi_display_remove_param_files(struct dsi_display *display)
-{
-	int i;
-
-	for (i = 0; i < ARRAY_SIZE(dsi_display_param_attrs); i++)
-		device_remove_file(&display->pdev->dev,
-				&dsi_display_param_attrs[i].attr);
-}
 
 int dsi_display_dev_probe(struct platform_device *pdev)
 {
@@ -7027,9 +6957,6 @@ int dsi_display_dev_probe(struct platform_device *pdev)
 		rc = dsi_display_init(display);
 		if (rc)
 			goto end;
-
-		if (index == DSI_PRIMARY)
-			dsi_display_create_param_files(display);
 	}
 
 	if (index == DSI_PRIMARY) {
@@ -7060,8 +6987,6 @@ int dsi_display_dev_remove(struct platform_device *pdev)
 		DSI_ERR("invalid display\n");
 		return -EINVAL;
 	}
-
-	dsi_display_remove_param_files(display);
 
 	/* decrement ref count */
 	of_node_put(display->panel_node);

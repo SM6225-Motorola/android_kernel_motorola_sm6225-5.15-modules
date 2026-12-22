@@ -662,16 +662,24 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 exit:
 	return rc;
 }
-static int dsi_panel_tx_cmds(struct dsi_panel *panel,
-				struct dsi_panel_cmd_set *set,
+static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 				enum dsi_cmd_set_type type)
 {
 	int rc = 0, i = 0;
 	ssize_t len;
-	struct dsi_cmd_desc *cmds = set->cmds;
-	u32 count = set->count;
-	enum dsi_cmd_set_state state = set->state;
+	struct dsi_cmd_desc *cmds;
+	u32 count;
+	enum dsi_cmd_set_state state;
+	struct dsi_display_mode *mode;
 
+	if (!panel || !panel->cur_mode)
+		return -EINVAL;
+
+	mode = panel->cur_mode;
+
+	cmds = mode->priv_info->cmd_sets[type].cmds;
+	count = mode->priv_info->cmd_sets[type].count;
+	state = mode->priv_info->cmd_sets[type].state;
 	SDE_EVT32(type, state, count);
 
 	if (count == 0) {
@@ -702,16 +710,6 @@ static int dsi_panel_tx_cmds(struct dsi_panel *panel,
 	}
 error:
 	return rc;
-}
-
-static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
-				enum dsi_cmd_set_type type)
-{
-	if (!panel || !panel->cur_mode)
-		return -EINVAL;
-
-	return dsi_panel_tx_cmds(panel,
-			&panel->cur_mode->priv_info->cmd_sets[type], type);
 }
 
 static int dsi_panel_pinctrl_deinit(struct dsi_panel *panel)
@@ -961,10 +959,6 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 
 	if (dsi_panel_set_hbm_backlight(panel, &bl_lvl))
 		return 0;
-
-	panel->requested_bl_level = bl_lvl;
-	if (bl_lvl && panel->params[DSI_PANEL_PARAM_HBM].value)
-		bl_lvl = bl->bl_max_level;
 
 	DSI_DEBUG("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
 	switch (bl->type) {
@@ -4736,99 +4730,6 @@ end:
 
 }
 
-static const struct {
-	enum dsi_cmd_set_type first_cmd;
-	u32 states;
-	u32 default_value;
-} dsi_panel_param_info[DSI_PANEL_PARAM_MAX] = {
-	[DSI_PANEL_PARAM_HBM] = { DSI_CMD_SET_HBM_OFF, 2, 0 },
-	/* The panel on-command leaves CABC in UI mode */
-	[DSI_PANEL_PARAM_CABC] = { DSI_CMD_SET_CABC_DIS, 3, 1 },
-};
-
-static void dsi_panel_free_param(struct dsi_panel_param *param)
-{
-	int i;
-
-	for (i = 0; i < DSI_PANEL_PARAM_STATES; i++) {
-		if (!param->cmds[i].cmds)
-			continue;
-		dsi_panel_destroy_cmd_packets(&param->cmds[i]);
-		dsi_panel_dealloc_cmd_packets(&param->cmds[i]);
-		param->cmds[i].cmds = NULL;
-		param->cmds[i].count = 0;
-	}
-}
-
-static void dsi_panel_parse_params(struct dsi_panel *panel)
-{
-	int id, i;
-
-	for (id = 0; id < DSI_PANEL_PARAM_MAX; id++) {
-		struct dsi_panel_param *param = &panel->params[id];
-
-		for (i = 0; i < dsi_panel_param_info[id].states; i++) {
-			param->cmds[i].type = dsi_panel_param_info[id].first_cmd + i;
-			if (dsi_panel_parse_cmd_sets_sub(&param->cmds[i],
-					param->cmds[i].type, &panel->utils))
-				break;
-		}
-		if (i < dsi_panel_param_info[id].states) {
-			dsi_panel_free_param(param);
-			continue;
-		}
-		param->value = dsi_panel_param_info[id].default_value;
-		param->supported = true;
-	}
-}
-
-/* Caller holds panel_lock */
-static int dsi_panel_send_param(struct dsi_panel *panel,
-				enum dsi_panel_param_id id)
-{
-	struct dsi_panel_param *param = &panel->params[id];
-	struct dsi_panel_cmd_set *set = &param->cmds[param->value];
-
-	return dsi_panel_tx_cmds(panel, set, set->type);
-}
-
-int dsi_panel_set_param(struct dsi_panel *panel, enum dsi_panel_param_id id,
-		u32 value)
-{
-	struct dsi_panel_param *param;
-	u32 old;
-	int rc = 0;
-
-	if (!panel || id >= DSI_PANEL_PARAM_MAX)
-		return -EINVAL;
-
-	param = &panel->params[id];
-	if (!param->supported || value >= dsi_panel_param_info[id].states)
-		return -EINVAL;
-
-	mutex_lock(&panel->panel_lock);
-	old = param->value;
-	if (old == value)
-		goto end;
-
-	param->value = value;
-	/* With the panel off, dsi_panel_enable() sends it */
-	if (!panel->panel_initialized)
-		goto end;
-
-	rc = dsi_panel_send_param(panel, id);
-	if (rc) {
-		param->value = old;
-		goto end;
-	}
-
-	if (id == DSI_PANEL_PARAM_HBM)
-		rc = dsi_panel_set_backlight(panel, panel->requested_bl_level);
-end:
-	mutex_unlock(&panel->panel_lock);
-	return rc;
-}
-
 struct dsi_panel *dsi_panel_get(struct device *parent,
 				struct device_node *of_node,
 				struct device_node *parser_node,
@@ -4978,9 +4879,6 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 		goto error;
 	}
 
-	dsi_panel_parse_params(panel);
-	panel->requested_bl_level = panel->bl_config.bl_max_level;
-
 	panel->power_mode = SDE_MODE_DPMS_OFF;
 	drm_panel_init(&panel->drm_panel, &panel->mipi_device.dev,
 			NULL, DRM_MODE_CONNECTOR_DSI);
@@ -4998,16 +4896,11 @@ error:
 
 void dsi_panel_put(struct dsi_panel *panel)
 {
-	int i;
-
 	drm_panel_remove(&panel->drm_panel);
 
 	/* free resources allocated for ESD check */
 	dsi_panel_esd_config_deinit(&panel->esd_config);
 	dsi_panel_cellid_config_deinit(&panel->cellid_config);
-
-	for (i = 0; i < DSI_PANEL_PARAM_MAX; i++)
-		dsi_panel_free_param(&panel->params[i]);
 
 	kfree(panel->avr_caps.avr_step_fps_list);
 	kfree(panel);
@@ -6237,7 +6130,7 @@ static inline int dsi_panel_get_index(struct dsi_panel *panel)
 
 int dsi_panel_enable(struct dsi_panel *panel)
 {
-	int rc = 0, i;
+	int rc = 0;
 	u8 pwr_mode;
 	struct dsi_display *dsi_display = container_of(panel->host,
 										struct dsi_display, host);
@@ -6324,15 +6217,6 @@ int dsi_panel_enable(struct dsi_panel *panel)
 
 	panel->panel_initialized = true;
 	panel->panel_power_cnt++;
-
-	/* The on-command restores the defaults: send what differs from them */
-	for (i = 0; i < DSI_PANEL_PARAM_MAX; i++) {
-		if (panel->params[i].supported &&
-		    panel->params[i].value != dsi_panel_param_info[i].default_value &&
-		    dsi_panel_send_param(panel, i))
-			DSI_ERR("[%s] failed to restore param %d\n",
-				panel->name, i);
-	}
 
 	PANEL_NOTIFY(PANEL_EVENT_PRE_DISPLAY_ON);
 error:
