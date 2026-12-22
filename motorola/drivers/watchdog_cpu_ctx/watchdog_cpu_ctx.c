@@ -22,7 +22,7 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/ctype.h>
-#include <linux/dma-contiguous.h>
+#include <linux/dma-map-ops.h>
 #include <linux/dma-mapping.h>
 #include <linux/version.h>
 #include <asm/stacktrace.h>
@@ -241,7 +241,7 @@ static void msm_wdog_ctx_lnx(struct msm_wdog_lnx_info *lnx)
 	 */
 	unsigned long init_mm_addr = kallsyms_lookup_name("init_mm");
 #endif
-	struct mm_struct *init_mm = NULL;
+	struct mm_struct __maybe_unused *init_mm = NULL;
 	if(init_mm_addr) {
 		init_mm = (struct mm_struct *)init_mm_addr;
 	}
@@ -393,7 +393,12 @@ static void msm_wdt_show_task(struct task_struct *p, struct thread_info *ti)
 	unsigned state;
 	const char *stat_nam = TASK_STATE_TO_CHAR_STR;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,14,0)
+	state = READ_ONCE(p->__state);
+	state = state ? __ffs(state) + 1 : 0;
+#else
 	state = p->state ? __ffs(p->state) + 1 : 0;
+#endif
 	MSMWDTD("%-15.15s %c", p->comm,
 		state < strlen(stat_nam) - 1 ? stat_nam[state] : '?');
 	if (state == TASK_RUNNING)
