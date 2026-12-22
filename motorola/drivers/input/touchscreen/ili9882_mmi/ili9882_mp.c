@@ -639,7 +639,8 @@ copy:
 
 static int parser_get_ini_phy_data(char *data, int fsize)
 {
-	int i, n = 0, ret = 0, banchmark_flag = 0, empty_section, nodetype_flag = 0;
+	int i, n = 0, ret = 0, empty_section;
+	int __maybe_unused banchmark_flag = 0, nodetype_flag = 0;
 	int offset = 0, isEqualSign = 0, scount = 0;
 	char *ini_buf = NULL, *tmpSectionName = NULL;
 	char M_CFG_SSL = '[';
@@ -803,7 +804,7 @@ static int ilitek_tddi_mp_ini_parser(const char *path)
 	mm_segment_t old_fs;
 #endif
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0))
-	loff_t pos = 0;
+	loff_t __maybe_unused pos;
 #endif
 
 	ILI_INFO("ini file path = %s\n", path);

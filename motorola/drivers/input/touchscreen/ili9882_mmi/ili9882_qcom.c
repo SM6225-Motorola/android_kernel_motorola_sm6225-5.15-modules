@@ -22,6 +22,14 @@
 
 #include "ili9882.h"
 
+#if IS_ENABLED(CONFIG_QCOM_PANEL_EVENT_NOTIFIER) && \
+	!defined(CONFIG_INPUT_TOUCHSCREEN_MMI) && \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+#define ILI_DRM_PANEL_EVENT_NOTIFICATIONS
+#include <linux/soc/qcom/panel_event_notifier.h>
+extern struct drm_panel *ili_active_panel;
+#endif
+
 #define DTS_INT_GPIO	"touch,irq-gpio"
 #define DTS_RESET_GPIO	"touch,reset-gpio"
 #define DTS_OF_NAME	"tchip,ilitek"
@@ -546,6 +554,40 @@ static int ilitek_plat_notifier_fb(struct notifier_block *self, unsigned long ev
 	}
 	return NOTIFY_OK;
 }
+#elif defined(ILI_DRM_PANEL_EVENT_NOTIFICATIONS)
+static void ilitek_panel_event_callback(enum panel_event_notifier_tag tag,
+		struct panel_event_notification *notification, void *client_data)
+{
+	bool gesture = false;
+
+	if (!notification)
+		return;
+
+	switch (notification->notif_type) {
+	case DRM_PANEL_EVENT_BLANK:
+		if (!notification->notif_data.early_trigger)
+			break;
+#ifdef ILI_SENSOR_EN
+		gesture = ilits->should_enable_gesture;
+#endif
+		ILI_INFO("suspend, gesture %d\n", gesture);
+		if (ili_sleep_handler(gesture ? TP_SUSPEND : TP_DEEP_SLEEP) < 0)
+			ILI_ERR("TP suspend failed\n");
+#ifdef ILI_SET_TOUCH_STATE
+		touch_set_state(gesture ? TOUCH_LOW_POWER_STATE :
+				TOUCH_DEEP_SLEEP_STATE, TOUCH_PANEL_IDX_PRIMARY);
+#endif
+		break;
+	case DRM_PANEL_EVENT_UNBLANK:
+		if (notification->notif_data.early_trigger)
+			break;
+		if (ili_sleep_handler(TP_RESUME) < 0)
+			ILI_ERR("TP resume failed\n");
+		break;
+	default:
+		break;
+	}
+}
 #else
 
 #if defined(CONFIG_FB) || defined(CONFIG_DRM_MSM)
@@ -741,6 +783,18 @@ static void ilitek_plat_sleep_init(void)
         }
     }
 }
+#elif defined(ILI_DRM_PANEL_EVENT_NOTIFICATIONS)
+	if (ili_active_panel) {
+		void *cookie = panel_event_notifier_register(
+				PANEL_EVENT_NOTIFICATION_PRIMARY,
+				PANEL_EVENT_NOTIFIER_CLIENT_PRIMARY_TOUCH,
+				ili_active_panel, ilitek_panel_event_callback, ilits);
+
+		if (IS_ERR_OR_NULL(cookie))
+			ILI_ERR("Failed to register for panel events\n");
+		else
+			ilits->notifier_cookie = cookie;
+	}
 #else
 #if defined(CONFIG_FB) || defined(CONFIG_DRM_MSM)
 #if defined(CONFIG_DRM_MSM)

@@ -200,7 +200,7 @@ int ili_fw_dump_iram_data(u32 start, u32 end, bool save)
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 	mm_segment_t old_fs;
 #endif
-	loff_t pos = 0;
+	loff_t __maybe_unused pos = 0;
 	int i, ret = 0;
 	int len, tmp = debug_en;
 	bool ice = atomic_read(&ilits->ice_stat);
@@ -459,7 +459,8 @@ static int ilitek_fw_calc_file_crc(u8 *pfw)
 
 static int ilitek_tddi_fw_update_block_info(u8 *pfw)
 {
-	u32 ges_area_section = 0, ges_info_addr = 0, ges_fw_start = 0, ges_fw_end = 0;
+	u32 __maybe_unused ges_area_section = 0;
+	u32 ges_info_addr = 0, ges_fw_start = 0, ges_fw_end = 0;
 	u32 ap_end = 0, ap_len = 0;
 	u32 fw_info_addr = 0, fw_mp_ver_addr = 0;
 
@@ -721,12 +722,13 @@ static int ilitek_tddi_fw_hex_convert(u8 *phex, int size, u8 *pfw)
 static int ilitek_tdd_fw_hex_open(u8 op, u8 *pfw)
 {
 	int ret =0, fsize = 0;
+	int retries = 60;
 	const struct firmware *fw = NULL;
 	struct file *f = NULL;
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0))
 	mm_segment_t old_fs;
 #endif
-	loff_t pos = 0;
+	loff_t __maybe_unused pos = 0;
 
 	ILI_INFO("Open file method = %s, path = %s\n",
 		op ? "FILP_OPEN" : "REQUEST_FIRMWARE",
@@ -734,7 +736,16 @@ static int ilitek_tdd_fw_hex_open(u8 op, u8 *pfw)
 
 	switch (op) {
 	case REQUEST_FIRMWARE:
-		if (request_firmware(&fw, ilits->md_fw_rq_path, ilits->dev) < 0) {
+		/*
+		 * At boot /vendor may not be mounted yet if the driver loads
+		 * from the ramdisk: wait for it, up to 30 s.
+		 */
+		while (!ilits->boot && retries-- &&
+			firmware_request_nowarn(&fw, ilits->md_fw_rq_path,
+						ilits->dev) == -ENOENT)
+			msleep(500);
+
+		if (!fw && request_firmware(&fw, ilits->md_fw_rq_path, ilits->dev) < 0) {
 			ILI_ERR("Request firmware failed, try again\n");
 			if (request_firmware(&fw, ilits->md_fw_rq_path, ilits->dev) < 0) {
 				ILI_ERR("Request firmware failed after retry\n");

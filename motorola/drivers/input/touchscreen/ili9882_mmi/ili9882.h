@@ -892,6 +892,7 @@ struct ilitek_ts_data {
 
 #if defined(CONFIG_FB) || defined(CONFIG_DRM)
 	struct notifier_block notifier_fb;
+	void *notifier_cookie;
 #elif defined(CONFIG_HAS_EARLYSUSPEND)
 	struct early_suspend early_suspend;
 #endif
