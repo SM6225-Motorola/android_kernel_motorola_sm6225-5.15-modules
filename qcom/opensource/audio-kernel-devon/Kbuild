@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Elite/APR audio stack of the Moto G32 (devon), taken from the 4.19 techpack.
+# The module names are the ones of 4.19 (config/bengalauto.conf).
+
+ccflags-y += -I$(AUDIO_ROOT)/include -I$(AUDIO_ROOT)/include/uapi
+ccflags-y += -I$(AUDIO_ROOT)/soc -I$(AUDIO_ROOT)/asoc -I$(AUDIO_ROOT)/asoc/codecs
+ccflags-y += -I$(AUDIO_ROOT)/dsp
+ccflags-y += -include $(AUDIO_ROOT)/config/bengalautoconf.h
+ccflags-y += -include $(AUDIO_ROOT)/config/devonautoconf.h
+ccflags-y += -Wall -Werror
+
+obj-m += apr_dlkm.o
+apr_dlkm-y := ipc/apr.o ipc/apr_v2.o ipc/apr_tal_rpmsg.o
+
+obj-m += adsp_loader_dlkm.o
+adsp_loader_dlkm-y := dsp/adsp-loader.o
+obj-m += q6_notifier_dlkm.o
+q6_notifier_dlkm-y := dsp/audio_notifier.o dsp/audio_ssr.o
+obj-m += q6_pdr_dlkm.o
+q6_pdr_dlkm-y := dsp/audio_pdr.o
+obj-m += q6_dlkm.o
+q6_dlkm-y := $(addprefix dsp/, msm-audio-event-notify.o audio_calibration.o \
+	audio_cal_utils.o q6adm.o q6afe.o q6asm.o q6audio-v2.o q6voice.o \
+	q6core.o q6common.o rtac.o q6lsm.o adsp_err.o msm_audio_ion.o \
+	avtimer.o q6_init.o digital-cdc-rsc-mgr.o)
+
+obj-m += pinctrl_lpi_dlkm.o
+pinctrl_lpi_dlkm-y := soc/pinctrl-lpi.o
+obj-m += swr_dlkm.o
+swr_dlkm-y := soc/regmap-swr.o soc/soundwire.o
+obj-m += swr_ctrl_dlkm.o
+swr_ctrl_dlkm-y := soc/swr-mstr-ctrl.o
+obj-m += snd_event_dlkm.o
+snd_event_dlkm-y := soc/snd_event.o
+
+C := asoc/codecs
+obj-m += wcd_core_dlkm.o
+wcd_core_dlkm-y := $(addprefix $(C)/, wcd9xxx-core-init.o msm-cdc-pinctrl.o \
+	msm-cdc-supply.o wcd-irq.o)
+obj-m += wcd9xxx_dlkm.o
+wcd9xxx_dlkm-y := $(addprefix $(C)/, wcd-clsh.o wcdcal-hwdep.o wcd9xxx-soc-init.o audio-ext-clk-up.o)
+obj-m += mbhc_dlkm.o
+mbhc_dlkm-y := $(C)/wcd-mbhc-v2.o $(C)/wcd-mbhc-adc.o
+obj-m += stub_dlkm.o
+stub_dlkm-y := $(C)/msm_stub.o
+obj-m += wsa881x_analog_dlkm.o
+wsa881x_analog_dlkm-y := $(addprefix $(C)/, wsa881x-analog.o \
+	wsa881x-tables-analog.o wsa881x-regmap-analog.o wsa881x-temp-sensor.o)
+obj-m += aw882xx_dlkm.o
+aw882xx_dlkm-y := $(addprefix $(C)/aw88261/, aw882xx.o aw_init.o \
+	aw_bin_parse.o aw_calib.o aw_device.o aw_dsp.o aw_monitor.o)
+
+obj-m += bolero_cdc_dlkm.o va_macro_dlkm.o tx_macro_dlkm.o rx_macro_dlkm.o
+bolero_cdc_dlkm-y := $(addprefix $(C)/bolero/, bolero-cdc.o bolero-cdc-utils.o \
+	bolero-cdc-regmap.o bolero-cdc-tables.o bolero-clk-rsc.o)
+va_macro_dlkm-y := $(C)/bolero/va-macro.o
+tx_macro_dlkm-y := $(C)/bolero/tx-macro.o
+rx_macro_dlkm-y := $(C)/bolero/rx-macro.o
+
+obj-m += wcd937x_dlkm.o wcd937x_slave_dlkm.o
+wcd937x_dlkm-y := $(addprefix $(C)/wcd937x/, wcd937x.o wcd937x-regmap.o \
+	wcd937x-tables.o wcd937x-mbhc.o)
+wcd937x_slave_dlkm-y := $(C)/wcd937x/wcd937x_slave.o
+obj-m += rouleur_dlkm.o rouleur_slave_dlkm.o pm2250_spmi_dlkm.o
+rouleur_dlkm-y := $(addprefix $(C)/rouleur/, rouleur.o rouleur-regmap.o \
+	rouleur-tables.o rouleur-mbhc.o)
+rouleur_slave_dlkm-y := $(C)/rouleur/rouleur_slave.o
+pm2250_spmi_dlkm-y := $(C)/rouleur/pm2250_spmi.o
+
+obj-m += platform_dlkm.o
+platform_dlkm-y := $(addprefix asoc/, msm-audio-effects-q6-v2.o \
+	msm-compress-q6-v2.o msm-dai-fe.o msm-dai-q6-hdmi-v2.o msm-dai-q6-v2.o \
+	msm-dai-stub-v2.o msm-lsm-client.o msm-pcm-afe-v2.o msm-pcm-dtmf-v2.o \
+	msm-pcm-hostless.o msm-pcm-host-voice-v2.o msm-pcm-loopback-v2.o \
+	msm-pcm-q6-noirq.o msm-pcm-q6-v2.o msm-pcm-routing-v2.o \
+	msm-pcm-voice-v2.o msm-pcm-voip-v2.o msm-transcode-loopback-q6-v2.o \
+	platform_init.o msm-pcm-ctl.o msm-pcm-routing-devdep.o msm-qti-pp-config.o)
+obj-m += machine_dlkm.o
+machine_dlkm-y := asoc/bengal.o asoc/msm-card-state.o

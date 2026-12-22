@@ -1,0 +1,7 @@
+AUDIO_ROOT ?= $(KERNEL_SRC)/$(M)
+KBUILD_OPTIONS += AUDIO_ROOT=$(AUDIO_ROOT)
+
+all: modules
+
+%:
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) $@ $(KBUILD_OPTIONS)
