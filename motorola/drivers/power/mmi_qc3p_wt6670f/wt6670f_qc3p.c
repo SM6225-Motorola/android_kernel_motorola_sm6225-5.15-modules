@@ -73,12 +73,12 @@ static ssize_t mmi_wt6670f_write(struct file *file, const char __user *buf,
 	return count;
 }
 
-static const struct file_operations mmi_wt6670f_operations = {
-	.open		= mmi_wt6670f_open,
-	.read		= seq_read,
-	.write		= mmi_wt6670f_write,
-	.llseek		= seq_lseek,
-	.release	= single_release,
+static const struct proc_ops mmi_wt6670f_operations = {
+	.proc_open	= mmi_wt6670f_open,
+	.proc_read	= seq_read,
+	.proc_write	= mmi_wt6670f_write,
+	.proc_lseek	= seq_lseek,
+	.proc_release	= single_release,
 };
 
 
